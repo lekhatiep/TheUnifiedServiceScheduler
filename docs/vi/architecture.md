@@ -135,7 +135,16 @@ EXCLUDE USING gist (vehicle_id     WITH =, tstzrange(start_time, end_time, '[)')
 
 Các constraint này cũng tạo index GiST, giúp truy vấn tìm lịch chồng giờ nhanh.
 
-Seed data nằm trong migration: vài đại lý, loại dịch vụ 30–120 phút, technician với kỹ năng khác nhau, bay, khách hàng và xe. Có một đại lý ít bay để dễ demo `409`.
+Seed data nằm trong migration (`HasData`), Id cố định để test và ví dụ cURL dùng được. Chi tiết trong `src/Scheduler.Api/Data/SeedData.cs`.
+
+| Đại lý | Bay | Technician và dịch vụ làm được | Dùng để demo |
+| --- | --- | --- | --- |
+| 1 Downtown | 3 | An: Oil, Maintenance. Binh: Oil, Maintenance, Brake. Chi: Brake, Diagnostics. Dung: tất cả nhưng **đang nghỉ** | Đặt thành công, chọn technician, bỏ qua người nghỉ |
+| 2 Riverside | 1 | Em: Oil, Maintenance. Giang: Oil | `409 NO_AVAILABILITY` (chỉ 1 bay), `422 SERVICE_NOT_OFFERED` (Brake, Diagnostics) |
+
+Loại dịch vụ: 1 Oil Change 30 phút, 2 Periodic Maintenance 60 phút, 3 Brake Service 90 phút, 4 Engine Diagnostics 120 phút. Có 3 khách hàng và 4 xe; khách hàng 1 có 2 xe (Id 1 và 2).
+
+Npgsql tự đặt lại sequence của cột identity sau khi seed, nên bản ghi thêm sau không trùng Id với seed.
 
 ## 5. Chống đặt trùng khi đồng thời
 
@@ -294,7 +303,8 @@ flowchart LR
 | Dùng để | Viết code, debug, chạy test | Thử đúng cách người chấm sẽ chạy, quay video |
 
 - Docker CLI dùng context `lab` (`ssh://<user>@192.168.78.10`). Phải bật VM trước khi làm việc.
-- Khi code, API và test trên Windows kết nối PostgreSQL ở `192.168.78.10:5432`.
+- Khi code, API và test trên Windows kết nối PostgreSQL ở `192.168.78.10:5432`. Connection string của máy phát triển lưu bằng `dotnet user-secrets` (nằm ngoài repo), không đặt trong `appsettings`.
+- PostgreSQL dùng image `postgres:18.7`, image này đã có sẵn trên VM. Đã kiểm tra Npgsql 8 chạy được migration, exclusion constraint và health check trên bản này.
 - Khi Docker CLI điều khiển VM từ xa, đường dẫn bind mount được hiểu là đường dẫn **trong VM**. Vì vậy không dùng bind mount: file cần thiết được đóng vào image khi build, dữ liệu PostgreSQL dùng named volume.
 - Máy có SDK .NET 9 và runtime .NET 8. SDK 9 build được project `net8.0`, không cần cài thêm.
 - Chỉ mở cổng của VM cho máy Windows, không đưa ra Internet.
@@ -305,7 +315,9 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 
 ### Cấu hình chung
 
-- Connection string đọc từ biến môi trường `ConnectionStrings__Scheduler`. Mật khẩu nằm trong `.env`, không commit. `.env.example` chỉ có giá trị mẫu.
+- Connection string đọc từ cấu hình `ConnectionStrings:Scheduler` (biến môi trường `ConnectionStrings__Scheduler`). Thiếu thì API dừng ngay khi khởi động.
+- Mật khẩu PostgreSQL nằm trong `.env`, không commit. `docker compose` báo lỗi nếu chưa có `POSTGRES_PASSWORD`, nên phải chép `.env.example` thành `.env` trước. `.env.example` chỉ có giá trị mẫu.
+- API tự chạy migration khi khởi động.
 - Integration test chọn PostgreSQL như sau: có biến `TEST_DATABASE_CONNECTION_STRING` thì dùng database có sẵn đó (trên máy phát triển là `scheduler_test` trong VM), không có thì dùng Testcontainers tự khởi động một container PostgreSQL. Người chấm chỉ cần Docker và chạy `dotnet test`. Chi tiết trong [coding_rule.md](coding_rule.md#8-test).
 - Testcontainers nhiều khả năng không chạy được qua Docker context `ssh://` (kiểm tra khi dựng hạ tầng test ở giai đoạn 3). Vì vậy trên máy phát triển, test dùng database có sẵn trong VM.
 
@@ -316,7 +328,7 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 
 ## 9. Cách mở rộng sau này
 
-- **Nhiều instance API:** API không giữ trạng thái, chạy thêm instance sau load balancer được ngay. Advisory lock nằm ở PostgreSQL nên vẫn đúng khi có nhiều instance.
+- **Nhiều instance API:** API không giữ trạng thái, chạy thêm instance sau load balancer được ngay. Advisory lock nằm ở PostgreSQL nên vẫn đúng khi có nhiều instance. Riêng việc API tự chạy migration khi khởi động thì không hợp khi nhiều instance cùng lên: khi đó tách migration thành một bước riêng trước khi deploy, ví dụ EF Core migration bundle hoặc một service `migrate` trong compose.
 - **Nhiều đại lý hơn:** khóa theo đại lý nên các đại lý không chặn nhau.
 - **Đọc nhiều:** thêm read replica cho các truy vấn xem lịch.
 - **Tính năng mới:** hủy lịch chỉ cần đổi `status`. Exclusion constraint đã chỉ áp cho lịch `confirmed`.
@@ -329,6 +341,9 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 | .NET 8, minimal API | Máy đã có sẵn runtime. Minimal API ít code thủ tục, đủ cho vài endpoint. Chấp nhận .NET 8 đã hết hỗ trợ từ 10/11/2026 vì đây là bài demo, không chạy production | Đưa vào production: nâng lên .NET 10 LTS |
 | PostgreSQL | Có exclusion constraint và advisory lock, chặn đặt chồng giờ ngay trong database | Không cần xem lại trong phạm vi bài |
 | EF Core + Npgsql | Migration và seed data có sẵn. Exclusion constraint và câu lệnh khóa viết bằng SQL trong migration và `ExecuteSql` | Truy vấn chọn technician hoặc bay trở nên khó viết bằng LINQ |
+| Seed bằng `HasData` trong migration | Chạy một lần, giống nhau ở mọi máy, Id cố định cho test và cURL | Seed thay đổi thường xuyên |
+| API tự chạy migration khi khởi động | Người chấm chỉ cần `docker compose up` | Chạy nhiều instance API (xem mục 9) |
+| `EFCore.NamingConventions` cho `snake_case` | Một dòng cấu hình, không sót cột nào | Thư viện không còn hỗ trợ bản EF Core đang dùng |
 | Advisory lock theo đại lý | Đơn giản, đúng khi chọn "ít lịch nhất", không làm sai kết quả khi đồng thời | Một đại lý có lượng đặt lớn đến mức khóa thành nút thắt |
 | Một project API, chia thư mục theo tính năng. Không có tầng `Modules/` | Phạm vi nhỏ, chỉ có một tính năng là đặt lịch. Không cần tách tầng hay tách service | Thêm nhiều tính năng độc lập |
 | Swashbuckle | Sinh OpenAPI spec và Swagger UI làm client giả lập | Không cần xem lại |

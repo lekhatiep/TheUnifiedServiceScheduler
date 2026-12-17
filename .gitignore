@@ -1,14 +1,14 @@
-# Ghi chú cá nhân, không đưa lên repo
+# Personal notes, not part of the repo
 docs/vi/my_progress.md
 
-# Kết quả build .NET
+# .NET build output
 [Bb]in/
 [Oo]bj/
 [Ll]og/
 [Ll]ogs/
 artifacts/
 
-# Kết quả test
+# Test results
 TestResults/
 *.trx
 coverage*.json
@@ -18,7 +18,7 @@ coverage*.xml
 *.nupkg
 .nuget/
 
-# IDE và editor
+# IDE and editor
 .vs/
 .vscode/
 .idea/
@@ -26,15 +26,15 @@ coverage*.xml
 *.suo
 *.swp
 
-# Biến môi trường và bí mật, chỉ commit .env.example
+# Environment variables and secrets, only .env.example is committed
 .env
 .env.*
 !.env.example
 appsettings.*.local.json
 
-# Cấu hình Claude Code trên máy cá nhân
+# Local Claude Code settings
 .claude/settings.local.json
 
-# Hệ điều hành
+# Operating system
 Thumbs.db
 .DS_Store

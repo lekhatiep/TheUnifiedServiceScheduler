@@ -192,6 +192,12 @@ Quy tắc chung:
 
 ## 11. Quy trình làm một thay đổi
 
+Khi bắt đầu mỗi giai đoạn, trước khi viết code, Claude trình bày:
+
+1. **Cần làm gì:** các việc của giai đoạn, lấy từ [plan_implement.md](plan_implement.md).
+2. **Cách làm:** các bước và cách kiểm tra từng bước.
+3. **Vướng mắc:** mỗi điểm cần quyết định có 2 phương án, kèm ưu điểm, nhược điểm và phương án Claude đề xuất. Chủ repo chọn rồi mới bắt đầu.
+
 Trước khi viết code:
 
 1. Đọc cấu trúc dự án và code liên quan.
