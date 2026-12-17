@@ -1,0 +1,40 @@
+# Ghi chú cá nhân, không đưa lên repo
+docs/vi/my_progress.md
+
+# Kết quả build .NET
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+
+# Kết quả test
+TestResults/
+*.trx
+coverage*.json
+coverage*.xml
+
+# NuGet
+*.nupkg
+.nuget/
+
+# IDE và editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+
+# Biến môi trường và bí mật, chỉ commit .env.example
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# Cấu hình Claude Code trên máy cá nhân
+.claude/settings.local.json
+
+# Hệ điều hành
+Thumbs.db
+.DS_Store

@@ -1,0 +1,339 @@
+# Kiến trúc Unified Service Scheduler
+
+Tài liệu này mô tả hệ thống gồm những phần nào, dữ liệu đi ra sao và chạy ở đâu.
+
+- Mục tiêu, giả định và phạm vi: [system_design.md](system_design.md)
+- Thứ tự làm và tiến độ: [plan_implement.md](plan_implement.md)
+- Quy tắc viết code: [coding_rule.md](coding_rule.md)
+
+## 1. Tổng quan
+
+Một ASP.NET Core API và một PostgreSQL, chạy bằng Docker Compose. Phía client được giả lập, không có UI.
+
+```mermaid
+flowchart LR
+    subgraph CLIENT["Client giả lập"]
+        SW["Swagger UI<br/>(OpenAPI spec)"]
+        CURL["cURL"]
+        TEST["xUnit tests"]
+    end
+
+    subgraph API["Scheduler.Api (ASP.NET Core 8)"]
+        MW["Middleware<br/>correlation id, xử lý lỗi"]
+        EP["AppointmentEndpoints"]
+        BS["BookingService"]
+        RULES["SchedulingRules<br/>(logic thuần)"]
+        DB_CTX["SchedulerDbContext<br/>(EF Core)"]
+    end
+
+    PG[("PostgreSQL<br/>exclusion constraint")]
+    LOG["stdout<br/>log JSON"]
+
+    SW & CURL & TEST -- "HTTP JSON" --> MW
+    MW --> EP --> BS --> DB_CTX -- "SQL" --> PG
+    BS --> RULES
+    MW -. "log" .-> LOG
+    BS -. "log" .-> LOG
+```
+
+## 2. Vai trò từng thành phần
+
+| Thành phần | Vai trò |
+| --- | --- |
+| Client giả lập | Swagger UI để gọi thử, cURL trong README, xUnit để kiểm tra tự động |
+| Middleware (`Common/`) | Gán correlation id cho mỗi request, đổi exception ngoài dự kiến thành `500` dạng ProblemDetails |
+| `AppointmentEndpoints` | Đọc request, gọi `BookingService`, đổi kết quả sang HTTP. Không chứa nghiệp vụ |
+| `BookingService` | Phần có I/O: mở transaction, lấy khóa, tải xe, dịch vụ, đại lý và ứng viên, gọi `SchedulingRules`, lưu lịch hẹn |
+| `SchedulingRules` | Quy tắc nghiệp vụ thuần, không truy cập database: kiểm tra mốc 30 phút, giờ mở cửa, cửa sổ 30 phút đến 30 ngày, chọn technician và bay từ danh sách ứng viên. Unit test được mà không cần database |
+| `SchedulerDbContext` | Truy cập dữ liệu bằng EF Core, chứa migration và seed data |
+| PostgreSQL | Lưu dữ liệu. Exclusion constraint là lớp chặn cuối cùng chống đặt chồng giờ |
+
+## 3. Luồng đặt lịch
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as API
+    participant DB as PostgreSQL
+
+    C->>A: POST /api/appointments
+    A->>A: Đọc JSON, đủ trường, startTime có offset (400)
+    A->>DB: Đọc xe, loại dịch vụ, đại lý (404)
+    A->>A: Mốc 30 phút, cửa sổ đặt lịch, giờ mở cửa (422)
+    A->>DB: Đại lý có technician làm được dịch vụ không? (422)
+    A->>DB: BEGIN, khóa theo đại lý, khóa theo xe
+    A->>DB: Xe có lịch chồng giờ không?
+    A->>DB: Chọn technician đủ trình độ còn trống
+    A->>DB: Chọn bay còn trống
+    A->>DB: INSERT appointment, COMMIT
+    A-->>C: 201 Created
+```
+
+Các bước kiểm tra chạy theo thứ tự cố định **400 → 404 → 422 → 409**, và trong mỗi bước cũng theo thứ tự cố định. Request sai nhiều chỗ cùng lúc luôn nhận cùng một lỗi, nên dễ dự đoán và dễ test.
+
+1. **Đọc request → `400 INVALID_REQUEST`:** JSON sai, thiếu trường, `startTime` không parse được hoặc **không có offset**.
+2. **Đọc dữ liệu liên quan → `404`:** theo thứ tự xe, loại dịch vụ, đại lý. Khách hàng lấy từ xe.
+3. **Quy tắc đặt lịch → `422`**, theo thứ tự:
+   1. `INVALID_START_TIME`: giờ bắt đầu không ở mốc 30 phút.
+   2. `OUTSIDE_BOOKING_WINDOW`: bắt đầu sớm hơn 30 phút tới hoặc xa hơn 30 ngày.
+   3. `OUTSIDE_BUSINESS_HOURS`: giờ kết thúc (= giờ bắt đầu + thời lượng dịch vụ) nằm ngoài 8:00–17:00 theo giờ địa phương.
+   4. `SERVICE_NOT_OFFERED`: đại lý không có technician đang hoạt động nào làm được dịch vụ này.
+4. **Mở transaction và khóa** (xem mục 5).
+5. **Tranh chấp lịch → `409`**, theo thứ tự:
+   1. `VEHICLE_ALREADY_BOOKED`: xe đã có lịch `confirmed` chồng giờ ở bất kỳ đại lý nào.
+   2. `NO_AVAILABILITY`: không còn technician đủ trình độ trống. Nếu còn, chọn người có ít lịch nhất trong ngày đó, bằng nhau thì Id nhỏ hơn.
+   3. `NO_AVAILABILITY`: không còn bay trống. Nếu còn, chọn bay có Id nhỏ nhất.
+6. **Lưu lịch hẹn** với trạng thái `confirmed`, commit, trả `201` và header `Location`.
+
+`SERVICE_NOT_OFFERED` khác `NO_AVAILABILITY`: với `SERVICE_NOT_OFFERED`, đặt giờ nào cũng không được, nên client cần chọn đại lý khác. Với `NO_AVAILABILITY`, client chỉ cần chọn giờ khác.
+
+Hai khoảng `[a, b)` và `[c, d)` chồng nhau khi `a < d` và `c < b`.
+
+## 4. Dữ liệu
+
+Tên bảng và cột dùng `snake_case`. Thời gian lưu kiểu `timestamptz`, theo UTC.
+
+```mermaid
+erDiagram
+    customers ||--o{ vehicles : "sở hữu"
+    dealerships ||--o{ technicians : "có"
+    dealerships ||--o{ service_bays : "có"
+    technicians ||--o{ technician_service_types : ""
+    service_types ||--o{ technician_service_types : ""
+    appointments }o--|| customers : ""
+    appointments }o--|| vehicles : ""
+    appointments }o--|| service_types : ""
+    appointments }o--|| dealerships : ""
+    appointments }o--|| technicians : ""
+    appointments }o--|| service_bays : ""
+```
+
+| Bảng | Cột |
+| --- | --- |
+| `customers` | `id`, `name`, `phone`, `address` |
+| `vehicles` | `id`, `customer_id`, `brand_model`, `license_plate` |
+| `dealerships` | `id`, `name` |
+| `service_types` | `id`, `name`, `duration_minutes` |
+| `technicians` | `id`, `dealership_id`, `name`, `is_active` |
+| `technician_service_types` | `technician_id`, `service_type_id` (khóa chính gồm cả hai) |
+| `service_bays` | `id`, `dealership_id`, `name` |
+| `appointments` | `id`, `customer_id`, `vehicle_id`, `service_type_id`, `dealership_id`, `technician_id`, `service_bay_id`, `start_time`, `end_time`, `status`, `created_at` |
+
+`customer_id` được lưu trong `appointments` để lịch hẹn ghi đúng chủ xe tại thời điểm đặt. `status` hiện chỉ có giá trị `confirmed`.
+
+Ràng buộc trong database:
+
+- `service_types.duration_minutes` > 0 và là bội số của 30.
+- `appointments.end_time > start_time`.
+- Ba exclusion constraint, chỉ áp cho lịch `confirmed` (cần extension `btree_gist`):
+
+```sql
+EXCLUDE USING gist (technician_id  WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (status = 'confirmed')
+EXCLUDE USING gist (service_bay_id WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (status = 'confirmed')
+EXCLUDE USING gist (vehicle_id     WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (status = 'confirmed')
+```
+
+Các constraint này cũng tạo index GiST, giúp truy vấn tìm lịch chồng giờ nhanh.
+
+Seed data nằm trong migration: vài đại lý, loại dịch vụ 30–120 phút, technician với kỹ năng khác nhau, bay, khách hàng và xe. Có một đại lý ít bay để dễ demo `409`.
+
+## 5. Chống đặt trùng khi đồng thời
+
+Nếu chỉ dựa vào exclusion constraint, 100 request cùng lúc sẽ cùng chọn một technician "ít lịch nhất". Chỉ 1 request thành công, 99 request còn lại bị từ chối dù vẫn còn technician khác trống.
+
+Vì vậy mỗi lần đặt lịch chạy trong một transaction và lấy hai khóa:
+
+1. `pg_advisory_xact_lock(1, dealership_id)`: các lượt đặt ở cùng đại lý chạy lần lượt, nên mỗi lượt thấy đúng những gì lượt trước đã lưu.
+2. `pg_advisory_xact_lock(2, vehicle_id)`: chặn cùng một xe đặt song song ở hai đại lý.
+
+Khóa luôn lấy theo thứ tự đại lý rồi đến xe, nên không gây deadlock. Khóa tự nhả khi transaction kết thúc. Các đại lý khác nhau vẫn đặt song song được.
+
+Exclusion constraint là lớp chặn cuối cùng. Nếu nó bị vi phạm (lỗi `23P01`), nghĩa là logic khóa có lỗi. API trả `500` và ghi log mức `Error`, không che lỗi bằng `409`.
+
+**Giới hạn:** khóa theo đại lý làm các lượt đặt trong một đại lý chạy tuần tự. Mỗi lượt chỉ vài truy vấn ngắn nên chấp nhận được với quy mô một đại lý. Khi cần nhiều hơn, xem mục 9.
+
+## 6. API
+
+OpenAPI spec sinh tự động, Swagger UI ở `/swagger`.
+
+| Method và đường dẫn | Công dụng | Kết quả |
+| --- | --- | --- |
+| `POST /api/appointments` | Đặt lịch | `201`, `400`, `404`, `422`, `409` |
+| `GET /api/appointments/{id}` | Xem lịch hẹn | `200`, `404` |
+| `GET /health` | Kiểm tra API và kết nối database | `200`, `503` |
+
+Ví dụ đặt lịch:
+
+```http
+POST /api/appointments
+Content-Type: application/json
+
+{
+  "vehicleId": 1,
+  "serviceTypeId": 2,
+  "dealershipId": 1,
+  "startTime": "2026-12-20T09:00:00+07:00"
+}
+```
+
+```http
+HTTP/1.1 201 Created
+Location: /api/appointments/42
+
+{
+  "id": 42,
+  "customerId": 1,
+  "vehicleId": 1,
+  "serviceTypeId": 2,
+  "dealershipId": 1,
+  "technicianId": 3,
+  "serviceBayId": 1,
+  "startTime": "2026-12-20T02:00:00+00:00",
+  "endTime": "2026-12-20T03:00:00+00:00",
+  "status": "confirmed"
+}
+```
+
+**Thời gian:**
+
+- `startTime` trong request **bắt buộc có offset**, ví dụ `+07:00` hoặc `Z`. Chuỗi không có offset như `2026-12-20T09:00:00` bị từ chối với `400`. Nếu server tự đoán múi giờ, lịch có thể lệch 7 tiếng.
+- Thời gian trong response **luôn là UTC**. Ví dụ trên gửi `09:00+07:00` và nhận lại `02:00+00:00`: đây là cùng một thời điểm, không phải lỗi. Client tự đổi sang giờ địa phương khi hiển thị.
+- Lưu ý khi code: `System.Text.Json` tự gán múi giờ của server khi gặp chuỗi không có offset mà không báo lỗi. Vì vậy `startTime` trong request record là `string` và được parse thủ công.
+
+**Lỗi** trả về theo chuẩn ProblemDetails, kèm `code`, `correlationId` và `traceId`:
+
+```http
+HTTP/1.1 409 Conflict
+Content-Type: application/problem+json
+X-Correlation-Id: 7f3c2a9e-1b4d-4c8e-9a51-2d6f0e8b3c17
+
+{
+  "type": "https://httpstatuses.io/409",
+  "title": "No technician or service bay is available for the requested time.",
+  "status": 409,
+  "code": "NO_AVAILABILITY",
+  "correlationId": "7f3c2a9e-1b4d-4c8e-9a51-2d6f0e8b3c17",
+  "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+}
+```
+
+- `correlationId` giống header `X-Correlation-Id`, dùng để tìm log của request (xem mục 7).
+- `traceId` là id trace mặc định của ASP.NET, dùng khi có tracing (xem mục 7). Cả hai id đều được ghi vào log.
+
+| HTTP | `code` | Khi nào |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | JSON sai, thiếu trường, `startTime` không parse được hoặc không có offset |
+| 404 | `VEHICLE_NOT_FOUND` | Không có xe |
+| 404 | `SERVICE_TYPE_NOT_FOUND` | Không có loại dịch vụ |
+| 404 | `DEALERSHIP_NOT_FOUND` | Không có đại lý |
+| 404 | `APPOINTMENT_NOT_FOUND` | Không có lịch hẹn (`GET`) |
+| 422 | `INVALID_START_TIME` | Giờ bắt đầu không ở mốc 30 phút |
+| 422 | `OUTSIDE_BOOKING_WINDOW` | Bắt đầu sớm hơn 30 phút tới hoặc xa hơn 30 ngày |
+| 422 | `OUTSIDE_BUSINESS_HOURS` | Bắt đầu trước 8:00 hoặc kết thúc sau 17:00, giờ địa phương |
+| 422 | `SERVICE_NOT_OFFERED` | Đại lý không có technician đang hoạt động nào làm được dịch vụ này |
+| 409 | `VEHICLE_ALREADY_BOOKED` | Xe đã có lịch chồng giờ |
+| 409 | `NO_AVAILABILITY` | Không còn technician đủ trình độ hoặc bay trống trong khung giờ này |
+| 500 | | Lỗi ngoài dự kiến, không trả chi tiết |
+
+Thứ tự kiểm tra khi request sai nhiều chỗ: xem [mục 3](#3-luồng-đặt-lịch).
+
+**Vì sao tách 400 và 422:** `400` là request không đọc được, `422` là request đọc được nhưng vi phạm quy tắc đặt lịch. Kiểm tra giờ mở cửa cần thời lượng dịch vụ, tức là phải đọc database xong, sau bước `404`. Tách như vậy để thứ tự kiểm tra là 400 → 404 → 422 → 409, mỗi mã chỉ xuất hiện một lần. Mỗi lý do có `code` riêng để client biết sai ở đâu và test kiểm tra được đúng lý do.
+
+**Giới hạn đã biết, gửi lại request:** nếu client bị timeout rồi gửi lại, lần gửi đầu có thể đã thành công. Lần gửi lại sẽ nhận `409 VEHICLE_ALREADY_BOOKED`, và client tưởng đặt lịch thất bại. Hướng mở rộng là header `Idempotency-Key`, xem [mục 9](#9-cách-mở-rộng-sau-này).
+
+## 7. Observability
+
+**Làm trong phạm vi:**
+
+- Log có cấu trúc dạng JSON ra stdout, dùng JSON console formatter có sẵn của .NET.
+- Mỗi request có correlation id: lấy từ header `X-Correlation-Id` nếu client gửi, không thì tự tạo. Id được trả lại trong header của mọi response, trong `correlationId` của ProblemDetails, và gắn vào mọi dòng log của request. Client báo lỗi kèm id này là tìm được đúng log.
+- Các sự kiện được log:
+
+| Sự kiện | Mức | Trường chính |
+| --- | --- | --- |
+| Đặt lịch thành công | Information | `AppointmentId`, `DealershipId`, `TechnicianId`, `ServiceBayId` |
+| Đặt lịch bị từ chối | Information | `Code`, `DealershipId`, `VehicleId` |
+| Vi phạm exclusion constraint | Error | `DealershipId`, `VehicleId` |
+| Exception ngoài dự kiến | Error | exception |
+
+- `/health` kiểm tra được kết nối database.
+
+**Chỉ mô tả, chưa làm:** thêm OpenTelemetry để có trace cho request và truy vấn SQL, cùng các metric như số lịch đặt thành công, số lần bị từ chối theo `code`, thời gian chờ khóa, độ trễ p95. Dữ liệu đẩy tới một backend như Aspire Dashboard hoặc Grafana.
+
+## 8. Môi trường chạy
+
+### Máy phát triển
+
+Windows không cài Docker Desktop. Docker chạy trong một VM Ubuntu trên VMware, Docker CLI trên Windows điều khiển VM qua SSH.
+
+```mermaid
+flowchart LR
+    subgraph WIN["Windows (host)"]
+        IDE["IDE, Claude CLI"]
+        APIDEV["Scheduler.Api<br/>chạy trong IDE"]
+        TESTS["dotnet test"]
+        CLI["Docker CLI<br/>context lab"]
+    end
+
+    subgraph VM["Ubuntu VM 192.168.78.10"]
+        ENGINE["Docker Engine + Compose"]
+        PG[("PostgreSQL")]
+        APICT["Scheduler.Api<br/>container"]
+    end
+
+    CLI -- "SSH: build, up, logs" --> ENGINE
+    APIDEV & TESTS -- "SQL :5432" --> PG
+    ENGINE -. "quản lý" .-> PG & APICT
+```
+
+| | Chế độ code | Chế độ chạy thử |
+| --- | --- | --- |
+| API chạy ở | Windows, trong IDE | Container trong VM |
+| PostgreSQL | Container trong VM | Container trong VM |
+| Lệnh | `docker compose up postgres`, rồi chạy API trong IDE | `docker compose up` |
+| Dùng để | Viết code, debug, chạy test | Thử đúng cách người chấm sẽ chạy, quay video |
+
+- Docker CLI dùng context `lab` (`ssh://<user>@192.168.78.10`). Phải bật VM trước khi làm việc.
+- Khi code, API và test trên Windows kết nối PostgreSQL ở `192.168.78.10:5432`.
+- Khi Docker CLI điều khiển VM từ xa, đường dẫn bind mount được hiểu là đường dẫn **trong VM**. Vì vậy không dùng bind mount: file cần thiết được đóng vào image khi build, dữ liệu PostgreSQL dùng named volume.
+- Máy có SDK .NET 9 và runtime .NET 8. SDK 9 build được project `net8.0`, không cần cài thêm.
+- Chỉ mở cổng của VM cho máy Windows, không đưa ra Internet.
+
+### Máy người chấm
+
+Người chấm không cần VM. Họ chạy `docker compose up` trên máy có Docker, API ở `http://localhost:8080`. Compose file giống nhau cho cả hai nơi, chỉ khác địa chỉ máy chạy Docker.
+
+### Cấu hình chung
+
+- Connection string đọc từ biến môi trường `ConnectionStrings__Scheduler`. Mật khẩu nằm trong `.env`, không commit. `.env.example` chỉ có giá trị mẫu.
+- Integration test chọn PostgreSQL như sau: có biến `TEST_DATABASE_CONNECTION_STRING` thì dùng database có sẵn đó (trên máy phát triển là `scheduler_test` trong VM), không có thì dùng Testcontainers tự khởi động một container PostgreSQL. Người chấm chỉ cần Docker và chạy `dotnet test`. Chi tiết trong [coding_rule.md](coding_rule.md#8-test).
+- Testcontainers nhiều khả năng không chạy được qua Docker context `ssh://` (kiểm tra khi dựng hạ tầng test ở giai đoạn 3). Vì vậy trên máy phát triển, test dùng database có sẵn trong VM.
+
+| Cổng | Dịch vụ |
+| --- | --- |
+| 8080 | Scheduler.Api |
+| 5432 | PostgreSQL |
+
+## 9. Cách mở rộng sau này
+
+- **Nhiều instance API:** API không giữ trạng thái, chạy thêm instance sau load balancer được ngay. Advisory lock nằm ở PostgreSQL nên vẫn đúng khi có nhiều instance.
+- **Nhiều đại lý hơn:** khóa theo đại lý nên các đại lý không chặn nhau.
+- **Đọc nhiều:** thêm read replica cho các truy vấn xem lịch.
+- **Tính năng mới:** hủy lịch chỉ cần đổi `status`. Exclusion constraint đã chỉ áp cho lịch `confirmed`.
+- **Gửi lại request an toàn:** client gửi header `Idempotency-Key`, một id duy nhất cho mỗi lần đặt lịch. Server lưu cặp (key, response) trong một bảng có unique constraint trên key, trong cùng transaction với việc tạo lịch hẹn. Gặp lại key cũ thì trả lại đúng response cũ thay vì `409`. Phần này giải quyết giới hạn ghi ở [mục 6](#6-api).
+
+## 10. Quyết định kiến trúc
+
+| Quyết định | Lý do | Xem lại khi |
+| --- | --- | --- |
+| .NET 8, minimal API | Máy đã có sẵn runtime. Minimal API ít code thủ tục, đủ cho vài endpoint. Chấp nhận .NET 8 đã hết hỗ trợ từ 10/11/2026 vì đây là bài demo, không chạy production | Đưa vào production: nâng lên .NET 10 LTS |
+| PostgreSQL | Có exclusion constraint và advisory lock, chặn đặt chồng giờ ngay trong database | Không cần xem lại trong phạm vi bài |
+| EF Core + Npgsql | Migration và seed data có sẵn. Exclusion constraint và câu lệnh khóa viết bằng SQL trong migration và `ExecuteSql` | Truy vấn chọn technician hoặc bay trở nên khó viết bằng LINQ |
+| Advisory lock theo đại lý | Đơn giản, đúng khi chọn "ít lịch nhất", không làm sai kết quả khi đồng thời | Một đại lý có lượng đặt lớn đến mức khóa thành nút thắt |
+| Một project API, chia thư mục theo tính năng. Không có tầng `Modules/` | Phạm vi nhỏ, chỉ có một tính năng là đặt lịch. Không cần tách tầng hay tách service | Thêm nhiều tính năng độc lập |
+| Swashbuckle | Sinh OpenAPI spec và Swagger UI làm client giả lập | Không cần xem lại |
+| `TimeProvider` của .NET 8 | Quy tắc thời gian phụ thuộc "bây giờ". Test cần điều khiển được thời gian | Không cần xem lại |
+| Docker trong VM, điều khiển qua SSH | VM đã dựng sẵn từ lab trước. Không cài Docker Desktop vì nó cần WSL2 hoặc Hyper-V, làm VMware chậm | Bind mount hoặc kết nối SSH trở thành vấn đề |
+| Tách `SchedulingRules` thuần khỏi `BookingService` | Quy tắc nghiệp vụ được unit test nhanh, không cần database. Đọc một file là thấy toàn bộ quy tắc | Không cần xem lại |
+| xUnit + PostgreSQL thật cho integration test | Test đồng thời cần hành vi khóa thật, EF Core InMemory không có | Không cần xem lại |
+| Testcontainers, kèm database có sẵn qua biến môi trường | Người chấm chỉ cần Docker. Máy phát triển dùng Docker qua SSH, nơi Testcontainers không chạy được | Testcontainers hỗ trợ Docker qua SSH |
