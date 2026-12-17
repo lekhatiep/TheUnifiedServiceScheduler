@@ -1,0 +1,4 @@
+# Keep LF in the repo and working tree so files used in Linux containers do not break on CRLF
+* text=auto eol=lf
+
+*.sln text eol=crlf

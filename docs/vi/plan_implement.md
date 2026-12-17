@@ -8,8 +8,8 @@ Thiết kế: [architecture.md](architecture.md). Quy tắc: [coding_rule.md](co
 
 | Giai đoạn | Ngày dự kiến | Nội dung | Tối thiểu (giờ) | Trạng thái |
 | --- | --- | --- | --- | --- |
-| 0 | 17/12 | Chốt giả định, viết lại tài liệu, khởi tạo git | 1 | Chờ review |
-| 1 | 18/12 | Khung dự án, database, migration, seed data, `/health` | 4 | Chưa làm |
+| 0 | 17/12 | Chốt giả định, viết lại tài liệu, khởi tạo git | 1 | Xong |
+| 1 | 18/12 | Khung dự án, database, migration, seed data, `/health` | 4 | Chờ review |
 | 2 | 19/12 | API đặt lịch và xem lịch, xử lý lỗi, log | 5 | Chưa làm |
 | 3 | 20/12 | Bộ test đầy đủ, gồm test đồng thời | 5,5 | Chưa làm |
 | 4 | 21/12 | Đóng gói Docker, README, System Design Document, bản tiếng Anh | 6,5 | Chưa làm |
@@ -40,23 +40,31 @@ Rủi ro làm vượt thời gian:
 - [x] Lập kế hoạch này
 - [x] `git init`, nhánh `main`
 - [x] `.gitignore`, bỏ qua cả `docs/vi/my_progress.md`
-- [ ] Chủ repo review tài liệu, rồi commit
+- [x] Chủ repo review tài liệu, rồi commit
 
 ## Giai đoạn 1: Khung dự án và database
 
-- [ ] Bật VM, kiểm tra `docker context` `lab` kết nối được
-- [ ] Solution, `src/Scheduler.Api`, `tests/Scheduler.UnitTests`, `tests/Scheduler.IntegrationTests`, `.editorconfig`
-- [ ] `docker-compose.yml` có PostgreSQL (ghi rõ phiên bản), `.env.example`
-- [ ] Entity, `SchedulerDbContext`, cấu hình tên `snake_case`
-- [ ] Migration đầu tiên: bảng, check constraint, extension `btree_gist`, ba exclusion constraint
-- [ ] Seed data
-- [ ] `GET /health` kiểm tra kết nối database
+- [x] Bật VM, kiểm tra `docker context` `lab` kết nối được. Dừng các container của lab cũ vì trùng cổng `5432` và `8080`
+- [x] Solution, `src/Scheduler.Api`, `tests/Scheduler.UnitTests`, `tests/Scheduler.IntegrationTests`, `.editorconfig`, `.gitattributes`, `Directory.Build.props`, `dotnet-ef` dạng local tool
+- [x] `docker-compose.yml` có PostgreSQL `18.7`, `.env.example`
+- [x] Entity, `SchedulerDbContext`, cấu hình tên `snake_case`
+- [x] Migration đầu tiên: bảng, check constraint, extension `btree_gist`, ba exclusion constraint
+- [x] Seed data
+- [x] `GET /health` kiểm tra kết nối database
 
 Kiểm tra xong khi:
 
 - `dotnet build` không có cảnh báo.
 - Migration chạy được trên database trống. `\d appointments` trong `psql` thấy đủ ba exclusion constraint.
 - `GET /health` trả `200`. Tắt PostgreSQL thì trả `503`.
+
+Kết quả kiểm tra (17/12/2026):
+
+- `dotnet build` 0 cảnh báo, `dotnet format --verify-no-changes` đạt.
+- Migration chạy trên database trống, `database update 0` rồi chạy lại cũng đạt. Có đủ 3 exclusion constraint, 2 check constraint của `appointments`, extension `btree_gist`.
+- Seed: 3 khách hàng, 4 xe, 2 đại lý, 4 dịch vụ, 6 technician, 14 kỹ năng, 4 bay. Id tiếp theo của mỗi bảng lớn hơn Id seed.
+- Thử bằng `psql`: chèn lịch chồng giờ cùng technician, cùng bay, cùng xe đều bị chặn. Lịch sát nhau và lịch khác tài nguyên chèn được.
+- `/health`: `200` khi có database, `503` khi dừng PostgreSQL, về `200` khi PostgreSQL chạy lại.
 
 ## Giai đoạn 2: API đặt lịch
 
