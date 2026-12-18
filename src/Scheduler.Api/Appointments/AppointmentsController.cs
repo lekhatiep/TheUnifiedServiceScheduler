@@ -6,7 +6,6 @@ namespace Scheduler.Api.Appointments;
 
 [ApiController]
 [Route("api/appointments")]
-[Produces("application/json")]
 public class AppointmentsController : ControllerBase
 {
     private const string StartTimeFormatDetail =
@@ -21,11 +20,11 @@ public class AppointmentsController : ControllerBase
 
     /// <summary>Books a service appointment. The technician and service bay are chosen by the system.</summary>
     [HttpPost]
-    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status201Created, "application/json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IResult> BookAsync(BookAppointmentRequest request, CancellationToken cancellationToken)
     {
         // [ApiController] already returned 400 for malformed JSON or missing fields, so the ids are not null here
@@ -52,8 +51,8 @@ public class AppointmentsController : ControllerBase
 
     /// <summary>Returns a booked appointment.</summary>
     [HttpGet("{id:int}")]
-    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IResult> GetAsync(int id, CancellationToken cancellationToken)
     {
         Appointment? appointment = await _bookingService.GetAppointmentAsync(id, cancellationToken);

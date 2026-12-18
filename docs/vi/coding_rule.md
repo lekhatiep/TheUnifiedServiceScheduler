@@ -153,7 +153,14 @@ _logger.LogInformation("Booking rejected with {Code} for dealership {DealershipI
 Nguồn PostgreSQL cho integration test, chọn khi bắt đầu chạy:
 
 1. Có biến môi trường `TEST_DATABASE_CONNECTION_STRING`: dùng PostgreSQL có sẵn đó. Đây là cách dùng trên máy phát triển, với PostgreSQL trong VM.
-2. Không có: dùng Testcontainers tự khởi động một container PostgreSQL và tự xóa khi xong. Người chấm chỉ cần Docker và chạy `dotnet test`.
+2. Không có: dùng Testcontainers tự khởi động một container PostgreSQL và tự xóa khi xong. Người chấm chỉ cần Docker và chạy `dotnet test`. GitHub Actions cũng chạy theo cách này ở mỗi lần push.
+
+Đặt biến trên máy phát triển (PowerShell, dùng lại connection string trong user-secrets; database `scheduler_test` tự được tạo):
+
+```powershell
+$env:TEST_DATABASE_CONNECTION_STRING = (dotnet user-secrets list --project src/Scheduler.Api) -replace '^ConnectionStrings:Scheduler = ', '' -replace 'Database=scheduler;', 'Database=scheduler_test;'
+dotnet test
+```
 
 Quy tắc chung:
 
@@ -162,7 +169,8 @@ Quy tắc chung:
 - Test độc lập với nhau và cho kết quả ổn định. Mỗi integration test tự dọn dữ liệu lịch hẹn của mình, vì database có sẵn được dùng lại giữa các lần chạy.
 - Thời gian trong test cố định bằng `FakeTimeProvider`, không phụ thuộc ngày chạy test.
 - Không dùng EF Core InMemory, vì nó không có exclusion constraint và advisory lock.
-- Database có sẵn dùng cho test phải là database riêng `scheduler_test`, không dùng database của API.
+- Database có sẵn dùng cho test phải là database riêng `scheduler_test`, không dùng database của API. Test có xóa dữ liệu nên từ chối chạy nếu tên database khác, trước cả khi API khởi động và chạy migration.
+- Comment trong test chỉ giải thích dữ liệu khó thấy, ví dụ vì sao mong đợi 2 lịch. Không lặp lại tên test hay `InlineData`.
 - Image PostgreSQL của Testcontainers dùng cùng phiên bản với `docker-compose.yml`.
 - Tên test theo dạng `<Hành động>_<Điều kiện>_<Kết quả>`, ví dụ `BookAppointment_WhenAllBaysTaken_ReturnsNoAvailability`.
 - Test đồng thời gắn `[Trait("Category", "Concurrency")]` để lọc được.
