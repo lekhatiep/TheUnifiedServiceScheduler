@@ -37,6 +37,7 @@ Comment giải thích **vì sao**, như quy tắc nghiệp vụ hoặc quyết �
 | Interface | Có `I` ở đầu | `I<Tên>` |
 | Biến, tham số | camelCase | `dealershipId` |
 | Field private | `_camelCase` | `_dbContext` |
+| Hằng số, field `static readonly` | PascalCase | `SlotLength`, `StartTimeFormats` |
 | Method bất đồng bộ | Có `Async` ở cuối | `GetAppointmentAsync` |
 | Biến boolean | Đọc lên thành câu đúng/sai | `isActive`, `hasOverlap` |
 
@@ -67,7 +68,7 @@ Kiểu dữ liệu và thời gian:
 
 - Thời gian dùng `DateTimeOffset`, lưu và trả về theo UTC.
 - Lấy "bây giờ" qua `TimeProvider` được inject. Không gọi `DateTime.Now` hay `DateTimeOffset.UtcNow` trực tiếp, để test điều khiển được thời gian.
-- Quy tắc giờ mở cửa tính theo giờ địa phương `Asia/Ho_Chi_Minh`, đổi bằng `TimeZoneInfo`.
+- Giờ địa phương của dealership là UTC+7, khai báo **ở một chỗ duy nhất**: `DealershipClock.Offset = TimeSpan.FromHours(7)`. Mọi phép đổi giữa UTC và giờ địa phương (giờ mở cửa, ranh giới "trong ngày") đều đi qua `DealershipClock`. Không viết `+7` hay `FromHours(7)` ở chỗ khác.
 - Request và response dùng `record`. Không trả thẳng entity ra API.
 
 ## 4. Tổ chức code
@@ -79,7 +80,7 @@ src/Scheduler.Api/
   Program.cs
   Data/                          DbContext, entity, migration, seed data
   Appointments/
-    AppointmentEndpoints.cs      nhận request, đổi kết quả sang HTTP
+    AppointmentsController.cs    nhận request, đổi kết quả sang HTTP
     BookingService.cs            transaction, khóa, tải ứng viên, lưu lịch hẹn
     SchedulingRules.cs           quy tắc thuần: giờ mở cửa, mốc 30 phút, 30 ngày, chọn technician và bay
     (request, response, kết quả đặt lịch)
@@ -89,12 +90,13 @@ tests/
   Scheduler.IntegrationTests/    test API và test đồng thời với PostgreSQL thật
 ```
 
-- Endpoint chỉ đọc request, gọi xử lý và đổi kết quả sang HTTP. Không viết nghiệp vụ trong endpoint.
+- Controller chỉ đọc request, gọi xử lý và đổi kết quả sang HTTP. Không viết nghiệp vụ trong controller.
 - `SchedulingRules` chỉ chứa logic thuần: không truy cập database, không đọc giờ hệ thống. Thời điểm hiện tại và danh sách ứng viên (khoảng giờ đã bận, số lịch trong ngày) được truyền vào làm tham số.
 - `BookingService` lo phần có I/O: mở transaction, lấy khóa, tải dữ liệu, gọi `SchedulingRules`, lưu lịch hẹn. Không tự viết lại quy tắc đã có trong `SchedulingRules`.
 - Lỗi vi phạm exclusion constraint (`23P01`) không được bắt trong `BookingService`. Nó đi theo đường xử lý lỗi chung trong `Common/` và trả `500`, vì khi đã có khóa thì lỗi này nghĩa là code có bug.
 - Dùng `DbContext` trực tiếp, không bọc thêm repository.
-- Dùng constructor injection và đăng ký dependency tại `Program.cs`. Riêng endpoint nhận dependency qua tham số của handler. Không dùng service locator.
+- API dùng controller có `[ApiController]`. Request có đủ trường hay không được kiểm tra bằng `[Required]` trên request record. Các trường Id khai báo kiểu `int?`, để request thiếu trường trả `400` thay vì bị gán `0` rồi thành `404`.
+- Dùng constructor injection và đăng ký dependency tại `Program.cs`. Không dùng service locator.
 - Chỉ tạo interface khi có nhiều cách cài đặt thật.
 - Không đổi API công khai khi không có lý do rõ ràng. Đổi thì cập nhật [architecture.md](architecture.md#6-api) cùng lúc.
 

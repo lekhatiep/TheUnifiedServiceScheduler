@@ -9,12 +9,12 @@ Thiết kế: [architecture.md](architecture.md). Quy tắc: [coding_rule.md](co
 | Giai đoạn | Ngày dự kiến | Nội dung | Tối thiểu (giờ) | Trạng thái |
 | --- | --- | --- | --- | --- |
 | 0 | 17/12 | Chốt giả định, viết lại tài liệu, khởi tạo git | 1 | Xong |
-| 1 | 18/12 | Khung dự án, database, migration, seed data, `/health` | 4 | Chờ review |
-| 2 | 19/12 | API đặt lịch và xem lịch, xử lý lỗi, log | 5 | Chưa làm |
-| 3 | 20/12 | Bộ test đầy đủ, gồm test đồng thời | 5,5 | Chưa làm |
+| 1 | 18/12 | Khung dự án, database, migration, seed data, `/health` | 4 | Xong |
+| 2 | 19/12 | API đặt lịch và xem lịch, xử lý lỗi, correlation id, log sự kiện đặt lịch, unit test `SchedulingRules` | 7 | Chờ review |
+| 3 | 20/12 | Integration test, gồm test đồng thời, log vi phạm exclusion constraint | 4 | Chưa làm |
 | 4 | 21/12 | Đóng gói Docker, README, System Design Document, bản tiếng Anh | 6,5 | Chưa làm |
 | 5 | 22/12 | Quay video, kiểm tra lần cuối, nộp bài | 4 | Chưa làm |
-| | | **Tổng** | **26** | |
+| | | **Tổng** | **26,5** | |
 
 Số giờ là mức tối thiểu, đã gồm thời gian chủ repo review và commit, chưa gồm thời gian dự phòng. Chi tiết:
 
@@ -22,8 +22,8 @@ Số giờ là mức tối thiểu, đã gồm thời gian chủ repo review và
 | --- | --- |
 | 0 | Review tài liệu, commit: 1 |
 | 1 | Solution và cấu hình: 0,5. Docker Compose và PostgreSQL: 0,5. Entity và DbContext: 1. Migration có exclusion constraint: 1. Seed data: 0,5. `/health`: 0,5 |
-| 2 | Kiểm tra request và `SchedulingRules`: 1,5. `BookingService` có khóa và tải ứng viên: 2. Endpoint và ProblemDetails: 0,5. Correlation id và log: 0,5. Swagger và thử bằng cURL: 0,5 |
-| 3 | Hạ tầng test, gồm Testcontainers và database có sẵn: 2. Unit test `SchedulingRules`: 1,5. Integration test: 1. Test đồng thời: 1 |
+| 2 | Request và `SchedulingRules`: 1,5. Unit test `SchedulingRules`: 1,5. `BookingService` có khóa và tải ứng viên: 2. Controller và ProblemDetails: 1. Correlation id và log JSON: 0,5. Swagger và thử bằng cURL: 0,5. Log sự kiện đặt lịch: 0,5 |
+| 3 | Hạ tầng test, gồm Testcontainers và database có sẵn: 2. Integration test: 1. Test đồng thời: 1 (gồm log vi phạm exclusion constraint) |
 | 4 | `Dockerfile` và compose đầy đủ: 1. README và ví dụ cURL: 1,5. AI Collaboration Narrative: 1. System Design Document: 1,5. Bản tiếng Anh: 1,5 |
 | 5 | Kịch bản video: 1. Quay và dựng: 2. Kiểm tra và nộp: 1 |
 
@@ -68,32 +68,64 @@ Kết quả kiểm tra (17/12/2026):
 
 ## Giai đoạn 2: API đặt lịch
 
-- [ ] Request, response dạng `record`, kiểm tra dữ liệu đầu vào. `startTime` nhận dạng `string`, tự parse và từ chối khi thiếu offset
-- [ ] `SchedulingRules`: quy tắc thời gian, chọn technician, chọn bay (logic thuần)
-- [ ] `BookingService`: transaction, khóa, tải ứng viên, gọi `SchedulingRules`, lưu lịch hẹn
-- [ ] `POST /api/appointments`, `GET /api/appointments/{id}`
-- [ ] Kiểm tra theo thứ tự 400 → 404 → 422 → 409
-- [ ] ProblemDetails kèm `code`, `correlationId`, `traceId`, xử lý exception chung
-- [ ] Correlation id trong header response và log JSON
-- [ ] Swagger UI
+- [x] Request, response dạng `record`. Trường Id kiểu `int?` kèm `[Required]`. `startTime` nhận dạng `string`, parse trong `SchedulingRules` và từ chối khi thiếu offset
+- [x] `DealershipClock`: chỗ duy nhất khai báo UTC+7 và đổi giữa UTC với giờ địa phương
+- [x] `SchedulingRules`: parse `startTime`, quy tắc thời gian, chọn technician, chọn bay (logic thuần)
+- [x] Unit test `SchedulingRules`, viết cùng lúc với code (xem danh sách ở giai đoạn 3 cũ, nay chuyển lên đây)
+- [x] `BookingService`: transaction, khóa, tải ứng viên, gọi `SchedulingRules`, lưu lịch hẹn
+- [x] `AppointmentsController` với `[ApiController]`: `POST /api/appointments`, `GET /api/appointments/{id}`
+- [x] Kiểm tra theo thứ tự 400 → 404 → 422 → 409
+- [x] ProblemDetails kèm `code`, `correlationId`, `traceId`, xử lý exception chung. Lỗi `400` do `[ApiController]` sinh ra (JSON sai, thiếu trường) được gán `code = INVALID_REQUEST` nếu chưa có `code`
+- [x] Correlation id trong header response, trong ProblemDetails và trong log scope. Log ra dạng JSON
+- [x] Log sự kiện trong `BookingService`: đặt thành công, bị từ chối kèm `Code`
+- [x] Swagger UI
 
 Kiểm tra xong khi: gọi bằng Swagger UI hoặc cURL ra đúng `201`, `400`, `404`, `422`, `409` và đúng `code` như bảng mã lỗi trong `architecture.md`. Log và response lỗi có cùng correlation id.
 
-## Giai đoạn 3: Bộ test
+Kết quả kiểm tra (17/12/2026):
 
-Unit test (`Scheduler.UnitTests`, test `SchedulingRules`):
+- `dotnet build` 0 cảnh báo, `dotnet format --verify-no-changes` đạt.
+- Unit test `SchedulingRules`: 46/46 đạt.
+- Script gọi API thật, 28 trường hợp, chạy 3 lần với 3 ngày khác nhau, đều đạt: đặt thành công, chọn technician ít lịch nhất và bằng nhau thì Id nhỏ hơn, chọn bay Id nhỏ nhất, kết thúc đúng 17:00, sát giờ không xung đột, đủ các mã `400`, `404`, `422`, `409`, thứ tự 404 trước 422, `GET` lịch hẹn, correlation id do client gửi được trả lại, id không an toàn bị thay.
+- Dừng PostgreSQL khi API đang chạy: trả `500` dạng ProblemDetails, có header `X-Correlation-Id` và `correlationId` trong body, mọi dòng log của request có cùng `CorrelationId`.
+- Log sự kiện (18/12/2026): chạy lại script 28/28 đạt trên database tạm. Có 5 dòng đặt thành công và 13 dòng từ chối, khớp số request; `CorrelationId` trong log trùng với id client gửi.
+- Script thử API không nằm trong repo. Các trường hợp của nó được chuyển thành integration test ở giai đoạn 3.
 
-- [ ] Quy tắc thời gian, đúng `code` cho từng lý do: `INVALID_START_TIME`, `OUTSIDE_BOOKING_WINDOW`, `OUTSIDE_BUSINESS_HOURS`, kèm các mốc biên (8:00, kết thúc đúng 17:00, đúng 30 phút, đúng 30 ngày)
-- [ ] Thứ tự quy tắc: request sai nhiều quy tắc cùng lúc trả về lỗi của quy tắc đứng trước
-- [ ] Chọn technician: chỉ người đủ trình độ và đang hoạt động, ít lịch nhất, bằng nhau thì Id nhỏ hơn
-- [ ] Chọn bay: bay trống Id nhỏ nhất
-- [ ] Hai khoảng sát nhau không xung đột, chồng nhau thì xung đột
+Sửa sau review (18/12/2026):
+
+- [x] Migration mới: `license_plate` duy nhất, index `(dealership_id, start_time)` thay cho index một cột `dealership_id`
+- [x] Gộp hai hàm tạo `ResourceSchedule` trong `BookingService` thành một
+- [x] Thêm unit test: offset khác `+07:00`, chọn bay với danh sách rỗng
+- [x] Tài liệu: giới hạn đã biết của database, Id bằng 0 hoặc âm trả `404` có chủ đích
+- [x] Viết lại kế hoạch test đồng thời, thêm thí nghiệm tắt khóa
+
+Kết quả kiểm tra: build 0 cảnh báo, format đạt, unit test 48/48. Trên database tạm: migration mới chạy lên, xuống, lên lại đều đạt, chèn biển số trùng bị chặn, script thử API 28/28.
+
+Sửa trong lúc làm:
+
+- `[Required]` đặt trên property của record làm MVC ném exception, mọi request trả `500`. Chuyển sang đặt trên tham số constructor.
+- Header `X-Correlation-Id` bị mất ở response `500` vì exception handler xóa header. Chuyển sang gắn header trong `Response.OnStarting`.
+- Thêm quy tắc đặt tên PascalCase cho field `static readonly` vào `.editorconfig`.
+
+Unit test (`Scheduler.UnitTests`, test `SchedulingRules`), làm trong giai đoạn 2:
+
+- [x] Parse `startTime`: có offset `+07:00` và `Z` thì đạt, thiếu offset hoặc sai định dạng thì từ chối
+
+- [x] Quy tắc thời gian, đúng `code` cho từng lý do: `INVALID_START_TIME`, `OUTSIDE_BOOKING_WINDOW`, `OUTSIDE_BUSINESS_HOURS`, kèm các mốc biên (8:00, kết thúc đúng 17:00, đúng 30 phút, đúng 30 ngày)
+- [x] Thứ tự quy tắc: request sai nhiều quy tắc cùng lúc trả về lỗi của quy tắc đứng trước
+- [x] Chọn technician: chỉ người đủ trình độ và đang hoạt động, ít lịch nhất, bằng nhau thì Id nhỏ hơn
+- [x] Chọn bay: bay trống Id nhỏ nhất
+- [x] Hai khoảng sát nhau không xung đột, chồng nhau thì xung đột
+
+## Giai đoạn 3: Integration test
+
+- [ ] Log vi phạm exclusion constraint kèm `DealershipId`, `VehicleId`, theo bảng ở `architecture.md` mục 7
 
 Integration test (`Scheduler.IntegrationTests`, PostgreSQL thật):
 
 - [ ] Hạ tầng test: `WebApplicationFactory`, `FakeTimeProvider`, dọn dữ liệu giữa các test. Chọn database: có `TEST_DATABASE_CONNECTION_STRING` thì dùng database có sẵn, không có thì dùng Testcontainers
 - [ ] Thử Testcontainers qua Docker context `lab`, ghi kết quả vào `architecture.md` mục 8
-- [ ] `400 INVALID_REQUEST`: JSON sai, thiếu trường, `startTime` không có offset
+- [ ] `400 INVALID_REQUEST`: JSON sai, thiếu từng trường (`vehicleId`, `serviceTypeId`, `dealershipId`, `startTime`), `startTime` không có offset
 - [ ] `404` cho xe, loại dịch vụ, đại lý, lịch hẹn không tồn tại
 - [ ] `422` đi qua API với đúng `code`, gồm `SERVICE_NOT_OFFERED`
 - [ ] Thứ tự 400 → 404 → 422 → 409: request vừa sai quy tắc vừa có xe không tồn tại thì nhận `404`
@@ -101,7 +133,21 @@ Integration test (`Scheduler.IntegrationTests`, PostgreSQL thật):
 - [ ] Đặt thành công: `201`, lịch hẹn lưu đúng khách hàng, xe, technician, bay
 - [ ] Bay hoặc technician hết chỗ → `409 NO_AVAILABILITY`
 - [ ] Xe đã có lịch chồng giờ ở đại lý khác → `409 VEHICLE_ALREADY_BOOKED`
-- [ ] Đồng thời: 100 request cùng khung giờ, số lịch thành công đúng bằng số cặp bay và technician trống, không có lịch chồng giờ trong database
+- [ ] Các trường hợp còn lại của script thử API ở giai đoạn 2: chọn technician ít lịch nhất, lịch sát giờ đặt được, kết thúc đúng 17:00, correlation id do client gửi được trả lại, id không an toàn bị thay, `swagger.json` trả `200`
+
+Test đồng thời (PostgreSQL thật, `MaxPoolSize = 20` để không dùng hết 100 kết nối của PostgreSQL). Mọi test đều kiểm tra: không có response `500`, các request thất bại đều là `409`, không có lịch chồng giờ trong database:
+
+- [ ] 100 request cùng khung giờ, mỗi request một xe riêng do test tự tạo. Dùng 4 xe seed thì chỉ đo được quy tắc xe, không đo được tranh chấp technician và bay. Số lịch thành công bằng min(technician đủ trình độ, bay):
+  - Downtown, Periodic Maintenance: min(2, 3) = 2, giới hạn do technician
+  - Riverside, Oil Change: min(2, 1) = 1, giới hạn do bay
+- [ ] Một xe đặt cùng khung giờ ở hai đại lý cùng lúc: đúng 1 lịch thành công, kiểm tra khóa theo xe
+
+Thí nghiệm tắt khóa, làm một lần trên database test, không commit code tạm. Lưu kết quả từng lượt và lệnh chạy lại vào tài liệu để dùng cho video:
+
+- [ ] Lượt 0, không đổi gì: test đạt
+- [ ] Lượt 1, tắt advisory lock: dự kiến test trượt vì có `500`, không có lịch chồng giờ vì exclusion constraint chặn
+- [ ] Lượt 2, tắt advisory lock và bỏ ba exclusion constraint: dự kiến test trượt vì có lịch chồng giờ
+- [ ] Hoàn lại code, tạo lại database test, chạy lại test và đạt
 
 Kiểm tra xong khi: `dotnet test` đạt toàn bộ, chạy lại nhiều lần vẫn đạt, với cả hai nguồn database.
 
@@ -131,5 +177,8 @@ Kiểm tra xong khi: clone repo sang thư mục mới, làm theo README từ đ�
 | 17/12/2026 | Bỏ endpoint xem lịch trống. Giữ cách khóa trước, lỗi `23P01` trả `500` |
 | 17/12/2026 | Tách `SchedulingRules` thuần, có unit test riêng. Integration test dùng database có sẵn qua biến môi trường, không có thì dùng Testcontainers |
 | 17/12/2026 | Tách mã lỗi theo từng lý do. `400` cho request không đọc được, `422` cho vi phạm quy tắc, thứ tự kiểm tra 400 → 404 → 422 → 409. Thêm `SERVICE_NOT_OFFERED`. Từ chối `startTime` thiếu offset. ProblemDetails có `correlationId` và `traceId`. Gửi lại request ghi là giới hạn đã biết |
+| 17/12/2026 | Giai đoạn 2: đổi Minimal API sang controller `[ApiController]`. Trường Id kiểu `int?` để thiếu trường trả `400`. Giờ địa phương là offset cố định UTC+7 trong `DealershipClock`. Unit test `SchedulingRules` chuyển từ giai đoạn 3 lên giai đoạn 2 |
 | 17/12/2026 | Giữ VM Ubuntu làm nơi chạy Docker khi phát triển. Người chấm chạy `docker compose up` trên máy của họ |
 | 17/12/2026 | Tài liệu làm việc viết tiếng Việt. Bản tiếng Anh để nộp đặt trong `docs/en/`, làm sau cùng |
+| 18/12/2026 | Giữ một dịch vụ cho mỗi lịch hẹn. Nhiều dịch vụ trong một lịch ghi là hướng mở rộng |
+| 18/12/2026 | Thí nghiệm tắt khóa làm thủ công, không thêm công tắc tắt khóa vào code chính. Id bằng 0 hoặc âm giữ `404` |

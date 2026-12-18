@@ -80,9 +80,6 @@ namespace Scheduler.Api.Data.Migrations
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_appointments_customer_id");
 
-                    b.HasIndex("DealershipId")
-                        .HasDatabaseName("ix_appointments_dealership_id");
-
                     b.HasIndex("ServiceBayId")
                         .HasDatabaseName("ix_appointments_service_bay_id");
 
@@ -94,6 +91,9 @@ namespace Scheduler.Api.Data.Migrations
 
                     b.HasIndex("VehicleId")
                         .HasDatabaseName("ix_appointments_vehicle_id");
+
+                    b.HasIndex("DealershipId", "StartTime")
+                        .HasDatabaseName("ix_appointments_dealership_id_start_time");
 
                     b.ToTable("appointments", null, t =>
                         {
@@ -497,6 +497,10 @@ namespace Scheduler.Api.Data.Migrations
 
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_vehicles_customer_id");
+
+                    b.HasIndex("LicensePlate")
+                        .IsUnique()
+                        .HasDatabaseName("ix_vehicles_license_plate");
 
                     b.ToTable("vehicles", (string)null);
 

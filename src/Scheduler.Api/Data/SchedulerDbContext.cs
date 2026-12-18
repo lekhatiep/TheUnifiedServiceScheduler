@@ -39,6 +39,7 @@ public class SchedulerDbContext : DbContext
         {
             entity.Property(v => v.BrandModel).HasMaxLength(NameMaxLength);
             entity.Property(v => v.LicensePlate).HasMaxLength(LicensePlateMaxLength);
+            entity.HasIndex(v => v.LicensePlate).IsUnique();
             entity.HasOne<Customer>().WithMany().HasForeignKey(v => v.CustomerId).OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -90,6 +91,9 @@ public class SchedulerDbContext : DbContext
             entity.HasOne<Dealership>().WithMany().HasForeignKey(a => a.DealershipId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Technician>().WithMany().HasForeignKey(a => a.TechnicianId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ServiceBay>().WithMany().HasForeignKey(a => a.ServiceBayId).OnDelete(DeleteBehavior.Restrict);
+
+            // Supports loading one dealership's appointments for one day when booking
+            entity.HasIndex(a => new { a.DealershipId, a.StartTime });
 
             // Exclusion constraints for technician, bay and vehicle are added with SQL in the migration,
             // because EF Core cannot model this kind of constraint
