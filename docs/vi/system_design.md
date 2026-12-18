@@ -74,4 +74,4 @@ Phía client được giả lập bằng Swagger UI (sinh từ OpenAPI spec), v�
 
 ## 6. Yêu cầu phi chức năng
 
-**Toàn vẹn dữ liệu khi đồng thời:** không bay, technician hay xe nào bị đặt chồng giờ. Khi 100 request cùng đặt một khung giờ ở một đại lý, số lịch thành công đúng bằng số cặp bay và technician đủ trình độ còn trống, các request còn lại nhận `409`. Kiểm chứng bằng test xUnit bắn 100 request song song vào PostgreSQL thật.
+**Toàn vẹn dữ liệu khi đồng thời:** không bay, technician hay xe nào bị đặt chồng giờ. Khi 100 request cùng đặt một khung giờ ở một đại lý, số lịch thành công đúng bằng số nhỏ hơn giữa số bay trống và số technician đủ trình độ còn trống, các request còn lại nhận `409`, không có `500`. Kiểm chứng bằng test xUnit bắn 100 request song song vào PostgreSQL thật.

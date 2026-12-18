@@ -126,6 +126,7 @@ Ràng buộc trong database:
 
 - `service_types.duration_minutes` > 0 và là bội số của 30.
 - `appointments.end_time > start_time`.
+- `vehicles.license_plate` là duy nhất.
 - Ba exclusion constraint, chỉ áp cho lịch `confirmed` (cần extension `btree_gist`):
 
 ```sql
@@ -134,7 +135,9 @@ EXCLUDE USING gist (service_bay_id WITH =, tstzrange(start_time, end_time, '[)')
 EXCLUDE USING gist (vehicle_id     WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (status = 'confirmed')
 ```
 
-Các constraint này cũng tạo index GiST, giúp truy vấn tìm lịch chồng giờ nhanh.
+Các constraint này cũng tạo index GiST, giúp truy vấn tìm lịch chồng giờ nhanh. Index `(dealership_id, start_time)` phục vụ truy vấn tải lịch trong ngày của một đại lý khi đặt lịch.
+
+**Giới hạn đã biết:** database chưa chặn lịch hẹn có technician hoặc bay thuộc đại lý khác, và chưa chặn technician không có kỹ năng phù hợp. Hiện chỉ code trong `BookingService` bảo đảm điều này, vì ứng viên luôn được tải theo đúng đại lý và dịch vụ. Dữ liệu ghi thẳng vào database bằng cách khác thì không được kiểm tra.
 
 Seed data nằm trong migration (`HasData`), Id cố định để test và ví dụ cURL dùng được. Chi tiết trong `src/Scheduler.Api/Data/SeedData.cs`.
 
@@ -196,7 +199,7 @@ Location: /api/appointments/42
   "vehicleId": 1,
   "serviceTypeId": 2,
   "dealershipId": 1,
-  "technicianId": 3,
+  "technicianId": 1,
   "serviceBayId": 1,
   "startTime": "2026-12-20T02:00:00+00:00",
   "endTime": "2026-12-20T03:00:00+00:00",
@@ -244,6 +247,8 @@ X-Correlation-Id: 7f3c2a9e-1b4d-4c8e-9a51-2d6f0e8b3c17
 | 409 | `VEHICLE_ALREADY_BOOKED` | Xe đã có lịch chồng giờ |
 | 409 | `NO_AVAILABILITY` | Không còn technician đủ trình độ hoặc bay trống trong khung giờ này |
 | 500 | | Lỗi ngoài dự kiến, không trả chi tiết |
+
+Id bằng 0 hoặc số âm trả `404` như mọi Id không tồn tại, đây là hành vi có chủ đích: request vẫn đọc được, chỉ là không có bản ghi nào mang Id đó.
 
 Thứ tự kiểm tra khi request sai nhiều chỗ: xem [mục 3](#3-luồng-đặt-lịch).
 

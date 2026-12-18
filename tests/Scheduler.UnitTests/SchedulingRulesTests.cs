@@ -24,6 +24,16 @@ public class SchedulingRulesTests
         Assert.Equal(TimeSpan.Zero, startTime.Offset);
     }
 
+    [Fact]
+    public void TryParseStartTime_WhenOffsetIsNotLocalOffset_UsesOffsetFromRequest()
+    {
+        bool isParsed = SchedulingRules.TryParseStartTime("2026-12-20T09:00:00+09:00", out DateTimeOffset startTime);
+
+        Assert.True(isParsed);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero), startTime);
+        Assert.Equal(TimeSpan.Zero, startTime.Offset);
+    }
+
     [Theory]
     [InlineData("2026-12-20T09:00:00")]
     [InlineData("2026-12-20T09:00")]
@@ -236,6 +246,14 @@ public class SchedulingRulesTests
         };
 
         int? chosenId = SchedulingRules.ChooseServiceBay(serviceBays, requested);
+
+        Assert.Null(chosenId);
+    }
+
+    [Fact]
+    public void ChooseServiceBay_WhenListIsEmpty_ReturnsNull()
+    {
+        int? chosenId = SchedulingRules.ChooseServiceBay(new List<ResourceSchedule>(), Slot("2026-12-20T09:00", 60));
 
         Assert.Null(chosenId);
     }

@@ -87,7 +87,7 @@ public class BookingService
 
         List<Appointment> dayAppointments = await LoadDayAppointmentsAsync(dealershipId, requested.Start, cancellationToken);
 
-        List<ResourceSchedule> technicians = BuildTechnicianSchedules(qualifiedTechnicianIds, dayAppointments);
+        List<ResourceSchedule> technicians = BuildSchedules(qualifiedTechnicianIds, dayAppointments, a => a.TechnicianId);
         int? technicianId = SchedulingRules.ChooseTechnician(technicians, requested);
         if (technicianId is null)
         {
@@ -98,7 +98,7 @@ public class BookingService
             .Where(b => b.DealershipId == dealershipId)
             .Select(b => b.Id)
             .ToListAsync(cancellationToken);
-        List<ResourceSchedule> serviceBays = BuildServiceBaySchedules(serviceBayIds, dayAppointments);
+        List<ResourceSchedule> serviceBays = BuildSchedules(serviceBayIds, dayAppointments, a => a.ServiceBayId);
         int? serviceBayId = SchedulingRules.ChooseServiceBay(serviceBays, requested);
         if (serviceBayId is null)
         {
@@ -177,43 +177,23 @@ public class BookingService
             .ToListAsync(cancellationToken);
     }
 
-    private static List<ResourceSchedule> BuildTechnicianSchedules(
-        List<int> technicianIds, List<Appointment> dayAppointments)
+    // Groups the day's bookings by resource; getResourceId picks the technician or the service bay of an appointment
+    private static List<ResourceSchedule> BuildSchedules(
+        List<int> resourceIds, List<Appointment> dayAppointments, Func<Appointment, int> getResourceId)
     {
         var schedules = new List<ResourceSchedule>();
-        foreach (int technicianId in technicianIds)
+        foreach (int resourceId in resourceIds)
         {
             var bookings = new List<TimeSlot>();
             foreach (Appointment appointment in dayAppointments)
             {
-                if (appointment.TechnicianId == technicianId)
+                if (getResourceId(appointment) == resourceId)
                 {
                     bookings.Add(new TimeSlot(appointment.StartTime, appointment.EndTime));
                 }
             }
 
-            schedules.Add(new ResourceSchedule(technicianId, bookings));
-        }
-
-        return schedules;
-    }
-
-    private static List<ResourceSchedule> BuildServiceBaySchedules(
-        List<int> serviceBayIds, List<Appointment> dayAppointments)
-    {
-        var schedules = new List<ResourceSchedule>();
-        foreach (int serviceBayId in serviceBayIds)
-        {
-            var bookings = new List<TimeSlot>();
-            foreach (Appointment appointment in dayAppointments)
-            {
-                if (appointment.ServiceBayId == serviceBayId)
-                {
-                    bookings.Add(new TimeSlot(appointment.StartTime, appointment.EndTime));
-                }
-            }
-
-            schedules.Add(new ResourceSchedule(serviceBayId, bookings));
+            schedules.Add(new ResourceSchedule(resourceId, bookings));
         }
 
         return schedules;

@@ -89,6 +89,17 @@ Kết quả kiểm tra (17/12/2026):
 - Script gọi API thật, 28 trường hợp, chạy 3 lần với 3 ngày khác nhau, đều đạt: đặt thành công, chọn technician ít lịch nhất và bằng nhau thì Id nhỏ hơn, chọn bay Id nhỏ nhất, kết thúc đúng 17:00, sát giờ không xung đột, đủ các mã `400`, `404`, `422`, `409`, thứ tự 404 trước 422, `GET` lịch hẹn, correlation id do client gửi được trả lại, id không an toàn bị thay.
 - Dừng PostgreSQL khi API đang chạy: trả `500` dạng ProblemDetails, có header `X-Correlation-Id` và `correlationId` trong body, mọi dòng log của request có cùng `CorrelationId`.
 - Log sự kiện (18/12/2026): chạy lại script 28/28 đạt trên database tạm. Có 5 dòng đặt thành công và 13 dòng từ chối, khớp số request; `CorrelationId` trong log trùng với id client gửi.
+- Script thử API không nằm trong repo. Các trường hợp của nó được chuyển thành integration test ở giai đoạn 3.
+
+Sửa sau review (18/12/2026):
+
+- [x] Migration mới: `license_plate` duy nhất, index `(dealership_id, start_time)` thay cho index một cột `dealership_id`
+- [x] Gộp hai hàm tạo `ResourceSchedule` trong `BookingService` thành một
+- [x] Thêm unit test: offset khác `+07:00`, chọn bay với danh sách rỗng
+- [x] Tài liệu: giới hạn đã biết của database, Id bằng 0 hoặc âm trả `404` có chủ đích
+- [x] Viết lại kế hoạch test đồng thời, thêm thí nghiệm tắt khóa
+
+Kết quả kiểm tra: build 0 cảnh báo, format đạt, unit test 48/48. Trên database tạm: migration mới chạy lên, xuống, lên lại đều đạt, chèn biển số trùng bị chặn, script thử API 28/28.
 
 Sửa trong lúc làm:
 
@@ -122,7 +133,21 @@ Integration test (`Scheduler.IntegrationTests`, PostgreSQL thật):
 - [ ] Đặt thành công: `201`, lịch hẹn lưu đúng khách hàng, xe, technician, bay
 - [ ] Bay hoặc technician hết chỗ → `409 NO_AVAILABILITY`
 - [ ] Xe đã có lịch chồng giờ ở đại lý khác → `409 VEHICLE_ALREADY_BOOKED`
-- [ ] Đồng thời: 100 request cùng khung giờ, số lịch thành công đúng bằng số cặp bay và technician trống, không có lịch chồng giờ trong database
+- [ ] Các trường hợp còn lại của script thử API ở giai đoạn 2: chọn technician ít lịch nhất, lịch sát giờ đặt được, kết thúc đúng 17:00, correlation id do client gửi được trả lại, id không an toàn bị thay, `swagger.json` trả `200`
+
+Test đồng thời (PostgreSQL thật, `MaxPoolSize = 20` để không dùng hết 100 kết nối của PostgreSQL). Mọi test đều kiểm tra: không có response `500`, các request thất bại đều là `409`, không có lịch chồng giờ trong database:
+
+- [ ] 100 request cùng khung giờ, mỗi request một xe riêng do test tự tạo. Dùng 4 xe seed thì chỉ đo được quy tắc xe, không đo được tranh chấp technician và bay. Số lịch thành công bằng min(technician đủ trình độ, bay):
+  - Downtown, Periodic Maintenance: min(2, 3) = 2, giới hạn do technician
+  - Riverside, Oil Change: min(2, 1) = 1, giới hạn do bay
+- [ ] Một xe đặt cùng khung giờ ở hai đại lý cùng lúc: đúng 1 lịch thành công, kiểm tra khóa theo xe
+
+Thí nghiệm tắt khóa, làm một lần trên database test, không commit code tạm. Lưu kết quả từng lượt và lệnh chạy lại vào tài liệu để dùng cho video:
+
+- [ ] Lượt 0, không đổi gì: test đạt
+- [ ] Lượt 1, tắt advisory lock: dự kiến test trượt vì có `500`, không có lịch chồng giờ vì exclusion constraint chặn
+- [ ] Lượt 2, tắt advisory lock và bỏ ba exclusion constraint: dự kiến test trượt vì có lịch chồng giờ
+- [ ] Hoàn lại code, tạo lại database test, chạy lại test và đạt
 
 Kiểm tra xong khi: `dotnet test` đạt toàn bộ, chạy lại nhiều lần vẫn đạt, với cả hai nguồn database.
 
@@ -153,6 +178,7 @@ Kiểm tra xong khi: clone repo sang thư mục mới, làm theo README từ đ�
 | 17/12/2026 | Tách `SchedulingRules` thuần, có unit test riêng. Integration test dùng database có sẵn qua biến môi trường, không có thì dùng Testcontainers |
 | 17/12/2026 | Tách mã lỗi theo từng lý do. `400` cho request không đọc được, `422` cho vi phạm quy tắc, thứ tự kiểm tra 400 → 404 → 422 → 409. Thêm `SERVICE_NOT_OFFERED`. Từ chối `startTime` thiếu offset. ProblemDetails có `correlationId` và `traceId`. Gửi lại request ghi là giới hạn đã biết |
 | 17/12/2026 | Giai đoạn 2: đổi Minimal API sang controller `[ApiController]`. Trường Id kiểu `int?` để thiếu trường trả `400`. Giờ địa phương là offset cố định UTC+7 trong `DealershipClock`. Unit test `SchedulingRules` chuyển từ giai đoạn 3 lên giai đoạn 2 |
-| 18/12/2026 | Giữ một dịch vụ cho mỗi lịch hẹn. Nhiều dịch vụ trong một lịch ghi là hướng mở rộng |
 | 17/12/2026 | Giữ VM Ubuntu làm nơi chạy Docker khi phát triển. Người chấm chạy `docker compose up` trên máy của họ |
 | 17/12/2026 | Tài liệu làm việc viết tiếng Việt. Bản tiếng Anh để nộp đặt trong `docs/en/`, làm sau cùng |
+| 18/12/2026 | Giữ một dịch vụ cho mỗi lịch hẹn. Nhiều dịch vụ trong một lịch ghi là hướng mở rộng |
+| 18/12/2026 | Thí nghiệm tắt khóa làm thủ công, không thêm công tắc tắt khóa vào code chính. Id bằng 0 hoặc âm giữ `404` |
