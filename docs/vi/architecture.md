@@ -20,7 +20,7 @@ flowchart LR
 
     subgraph API["Scheduler.Api (ASP.NET Core 8)"]
         MW["Middleware<br/>correlation id, xử lý lỗi"]
-        EP["AppointmentEndpoints"]
+        EP["AppointmentsController"]
         BS["BookingService"]
         RULES["SchedulingRules<br/>(logic thuần)"]
         DB_CTX["SchedulerDbContext<br/>(EF Core)"]
@@ -42,7 +42,8 @@ flowchart LR
 | --- | --- |
 | Client giả lập | Swagger UI để gọi thử, cURL trong README, xUnit để kiểm tra tự động |
 | Middleware (`Common/`) | Gán correlation id cho mỗi request, đổi exception ngoài dự kiến thành `500` dạng ProblemDetails |
-| `AppointmentEndpoints` | Đọc request, gọi `BookingService`, đổi kết quả sang HTTP. Không chứa nghiệp vụ |
+| `AppointmentsController` | Đọc request, gọi `BookingService`, đổi kết quả sang HTTP. Không chứa nghiệp vụ. `[ApiController]` tự trả `400` khi JSON sai hoặc thiếu trường |
+| `DealershipClock` | Chỗ duy nhất khai báo giờ địa phương của dealership (UTC+7) và đổi giữa UTC với giờ địa phương |
 | `BookingService` | Phần có I/O: mở transaction, lấy khóa, tải xe, dịch vụ, đại lý và ứng viên, gọi `SchedulingRules`, lưu lịch hẹn |
 | `SchedulingRules` | Quy tắc nghiệp vụ thuần, không truy cập database: kiểm tra mốc 30 phút, giờ mở cửa, cửa sổ 30 phút đến 30 ngày, chọn technician và bay từ danh sách ứng viên. Unit test được mà không cần database |
 | `SchedulerDbContext` | Truy cập dữ liệu bằng EF Core, chứa migration và seed data |
@@ -207,7 +208,7 @@ Location: /api/appointments/42
 
 - `startTime` trong request **bắt buộc có offset**, ví dụ `+07:00` hoặc `Z`. Chuỗi không có offset như `2026-12-20T09:00:00` bị từ chối với `400`. Nếu server tự đoán múi giờ, lịch có thể lệch 7 tiếng.
 - Thời gian trong response **luôn là UTC**. Ví dụ trên gửi `09:00+07:00` và nhận lại `02:00+00:00`: đây là cùng một thời điểm, không phải lỗi. Client tự đổi sang giờ địa phương khi hiển thị.
-- Lưu ý khi code: `System.Text.Json` tự gán múi giờ của server khi gặp chuỗi không có offset mà không báo lỗi. Vì vậy `startTime` trong request record là `string` và được parse thủ công.
+- Lưu ý khi code: `System.Text.Json` và cả `DateTimeOffset.TryParseExact` đều parse **thành công** chuỗi không có offset và lặng lẽ gán múi giờ của máy chạy. Trên máy phát triển (UTC+7) kết quả trông đúng, nhưng trong container (UTC) lịch sẽ lệch 7 tiếng. Vì vậy `startTime` trong request là `string`, và `SchedulingRules.TryParseStartTime` parse lại bằng `DateTime` với `RoundtripKind` để phát hiện chuỗi thiếu offset (`DateTimeKind.Unspecified`) rồi từ chối. Đã kiểm chứng bằng chương trình thử và có unit test.
 
 **Lỗi** trả về theo chuẩn ProblemDetails, kèm `code`, `correlationId` và `traceId`:
 
@@ -254,7 +255,7 @@ Thứ tự kiểm tra khi request sai nhiều chỗ: xem [mục 3](#3-luồng-đ
 
 **Làm trong phạm vi:**
 
-- Log có cấu trúc dạng JSON ra stdout, dùng JSON console formatter có sẵn của .NET.
+- Log có cấu trúc dạng JSON ra stdout, dùng JSON console formatter có sẵn của .NET, timestamp UTC. Log câu SQL của EF Core đặt ở mức `Warning` để không ghi từng câu lệnh; câu lệnh lỗi vẫn được ghi. Giá trị tham số SQL không được ghi ra log.
 - Mỗi request có correlation id: lấy từ header `X-Correlation-Id` nếu client gửi, không thì tự tạo. Id được trả lại trong header của mọi response, trong `correlationId` của ProblemDetails, và gắn vào mọi dòng log của request. Client báo lỗi kèm id này là tìm được đúng log.
 - Các sự kiện được log:
 
@@ -264,6 +265,8 @@ Thứ tự kiểm tra khi request sai nhiều chỗ: xem [mục 3](#3-luồng-đ
 | Đặt lịch bị từ chối | Information | `Code`, `DealershipId`, `VehicleId` |
 | Vi phạm exclusion constraint | Error | `DealershipId`, `VehicleId` |
 | Exception ngoài dự kiến | Error | exception |
+
+Request `400` không sinh log sự kiện vì bị từ chối trước khi vào `BookingService`. Log riêng cho vi phạm exclusion constraint (kèm `DealershipId`, `VehicleId`) sẽ làm ở giai đoạn 3; hiện lỗi này được ghi như exception ngoài dự kiến.
 
 - `/health` kiểm tra được kết nối database.
 
@@ -332,13 +335,16 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 - **Nhiều đại lý hơn:** khóa theo đại lý nên các đại lý không chặn nhau.
 - **Đọc nhiều:** thêm read replica cho các truy vấn xem lịch.
 - **Tính năng mới:** hủy lịch chỉ cần đổi `status`. Exclusion constraint đã chỉ áp cho lịch `confirmed`.
+- **Nhiều dịch vụ trong một lịch hẹn:** request nhận `serviceTypeIds` dạng mảng, thời lượng là tổng thời lượng các dịch vụ. Thêm bảng `appointment_service_types` thay cho cột `service_type_id`. Cần chốt nghiệp vụ trước: một technician phải làm được tất cả dịch vụ, hay chia cho nhiều technician. Phần khóa và exclusion constraint giữ nguyên nếu vẫn là một technician và một bay cho cả lịch.
 - **Gửi lại request an toàn:** client gửi header `Idempotency-Key`, một id duy nhất cho mỗi lần đặt lịch. Server lưu cặp (key, response) trong một bảng có unique constraint trên key, trong cùng transaction với việc tạo lịch hẹn. Gặp lại key cũ thì trả lại đúng response cũ thay vì `409`. Phần này giải quyết giới hạn ghi ở [mục 6](#6-api).
 
 ## 10. Quyết định kiến trúc
 
 | Quyết định | Lý do | Xem lại khi |
 | --- | --- | --- |
-| .NET 8, minimal API | Máy đã có sẵn runtime. Minimal API ít code thủ tục, đủ cho vài endpoint. Chấp nhận .NET 8 đã hết hỗ trợ từ 10/11/2026 vì đây là bài demo, không chạy production | Đưa vào production: nâng lên .NET 10 LTS |
+| .NET 8 | Máy đã có sẵn runtime. Chấp nhận .NET 8 đã hết hỗ trợ từ 10/11/2026 vì đây là bài demo, không chạy production | Đưa vào production: nâng lên .NET 10 LTS |
+| Controller với `[ApiController]` | Quen thuộc, dễ review. Có sẵn kiểm tra `[Required]` và tự trả `400` dạng ProblemDetails khi JSON sai, không cần thư viện | Không cần xem lại |
+| Offset cố định UTC+7 trong `DealershipClock` | Mọi dealership ở Việt Nam, không có giờ mùa hè. Không phụ thuộc dữ liệu múi giờ (tzdata) của hệ điều hành | Có dealership ở múi giờ khác hoặc có giờ mùa hè: lưu id múi giờ IANA cho từng dealership, chỉ sửa `DealershipClock` |
 | PostgreSQL | Có exclusion constraint và advisory lock, chặn đặt chồng giờ ngay trong database | Không cần xem lại trong phạm vi bài |
 | EF Core + Npgsql | Migration và seed data có sẵn. Exclusion constraint và câu lệnh khóa viết bằng SQL trong migration và `ExecuteSql` | Truy vấn chọn technician hoặc bay trở nên khó viết bằng LINQ |
 | Seed bằng `HasData` trong migration | Chạy một lần, giống nhau ở mọi máy, Id cố định cho test và cURL | Seed thay đổi thường xuyên |
@@ -346,7 +352,7 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 | `EFCore.NamingConventions` cho `snake_case` | Một dòng cấu hình, không sót cột nào | Thư viện không còn hỗ trợ bản EF Core đang dùng |
 | Advisory lock theo đại lý | Đơn giản, đúng khi chọn "ít lịch nhất", không làm sai kết quả khi đồng thời | Một đại lý có lượng đặt lớn đến mức khóa thành nút thắt |
 | Một project API, chia thư mục theo tính năng. Không có tầng `Modules/` | Phạm vi nhỏ, chỉ có một tính năng là đặt lịch. Không cần tách tầng hay tách service | Thêm nhiều tính năng độc lập |
-| Swashbuckle | Sinh OpenAPI spec và Swagger UI làm client giả lập | Không cần xem lại |
+| Swashbuckle, bật ở mọi môi trường | Sinh OpenAPI spec và Swagger UI làm client giả lập. Bật cả khi chạy bằng `docker compose` để người chấm gọi thử được | Đưa vào production: chỉ bật ở môi trường nội bộ |
 | `TimeProvider` của .NET 8 | Quy tắc thời gian phụ thuộc "bây giờ". Test cần điều khiển được thời gian | Không cần xem lại |
 | Docker trong VM, điều khiển qua SSH | VM đã dựng sẵn từ lab trước. Không cài Docker Desktop vì nó cần WSL2 hoặc Hyper-V, làm VMware chậm | Bind mount hoặc kết nối SSH trở thành vấn đề |
 | Tách `SchedulingRules` thuần khỏi `BookingService` | Quy tắc nghiệp vụ được unit test nhanh, không cần database. Đọc một file là thấy toàn bộ quy tắc | Không cần xem lại |

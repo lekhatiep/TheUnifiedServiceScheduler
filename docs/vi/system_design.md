@@ -1,6 +1,6 @@
 # Mục tiêu và phạm vi
 
-Đề bài: [changllenge_structure.md](../changllenge_structure.md), Scenario A: The Unified Service Scheduler.
+Đề bài: [challenge_structure.md](../challenge_structure.md), Scenario A: The Unified Service Scheduler.
 Thiết kế chi tiết, API và dữ liệu: [architecture.md](architecture.md).
 
 ## 1. Mục tiêu
@@ -16,7 +16,7 @@ Phía client được giả lập bằng Swagger UI (sinh từ OpenAPI spec), v�
 1. Client đã đăng nhập, chỉ cần gọi API.
 2. Dữ liệu khách hàng, xe, đại lý, technician, bay và loại dịch vụ có sẵn từ seed data.
 3. Mỗi xe thuộc một khách hàng. Request chỉ cần `vehicleId`, hệ thống lấy khách hàng từ xe.
-4. Mỗi lịch hẹn chỉ có một dịch vụ chính.
+4. Mỗi lịch hẹn chỉ có một dịch vụ chính. Xe cần nhiều dịch vụ thì đặt nhiều lịch nối tiếp nhau, không chồng giờ.
 
 **Dịch vụ, technician và bay**
 
@@ -30,7 +30,7 @@ Phía client được giả lập bằng Swagger UI (sinh từ OpenAPI spec), v�
 
 **Thời gian**
 
-10. Mọi đại lý cùng múi giờ `Asia/Ho_Chi_Minh`, mở cửa 8:00–17:00 tất cả các ngày.
+10. Mọi dealership dùng giờ Việt Nam (UTC+7, không có giờ mùa hè), nên dùng offset cố định. Khi có dealership ở múi giờ khác hoặc có giờ mùa hè, chuyển sang lưu id múi giờ (IANA) cho từng dealership. Mọi đại lý mở cửa 8:00–17:00 tất cả các ngày.
 11. Client gửi giờ có kèm offset, ví dụ `2026-12-20T09:00:00+07:00`. Thiếu offset thì từ chối, không tự đoán múi giờ. Database lưu UTC, response trả về UTC.
 12. Giờ bắt đầu ở mốc 30 phút (8:00, 8:30…), dễ hiển thị và dễ test.
 13. Lịch phải kết thúc trước hoặc đúng 17:00. Dịch vụ 2 giờ thì bắt đầu muộn nhất lúc 15:00.
@@ -68,7 +68,7 @@ Phía client được giả lập bằng Swagger UI (sinh từ OpenAPI spec), v�
 1. Thanh toán, gửi thông báo, báo cáo.
 2. Hủy hoặc đổi lịch. Cột `status` được giữ để thêm sau.
 3. Đăng nhập, phân quyền admin, UI.
-4. Bay phân theo loại dịch vụ, thời gian đệm giữa các lịch, ngày nghỉ.
+4. Bay phân theo loại dịch vụ, thời gian đệm giữa các lịch, ngày nghỉ, nhiều dịch vụ trong một lịch hẹn (hướng mở rộng ở [architecture.md](architecture.md#9-cách-mở-rộng-sau-này)).
 5. Metrics và tracing đầy đủ: chỉ mô tả cách làm trong tài liệu thiết kế.
 6. Đo tải bằng k6 và mục tiêu hiệu năng.
 
