@@ -1,6 +1,6 @@
 # Làm việc với AI
 
-> **Bản nháp để chủ repo sửa và duyệt.** Sau khi duyệt, phần 1 đưa vào System Design Document, phần 2 đưa vào README, cả hai bằng tiếng Anh. Phần 3 là bản rút gọn để nói trong video.
+> Chủ repo đã duyệt ngày 19/12/2026. Phần 1 nằm trong [System Design Document](../en/system_design_document.md), phần 2 nằm trong [README](../../README.md), cả hai bằng tiếng Anh.
 
 Tôi dùng hai AI với hai vai trò. Claude Code trong VS Code viết phần lớn code, test và tài liệu. Một AI khác review chéo kế hoạch và kết quả để tìm điểm sai. Tôi đặt quy tắc, quyết định nhận góp ý nào, chọn phương án và chạy thử trước khi commit.
 
@@ -79,15 +79,3 @@ Kết quả này cho thấy mỗi lớp có một vai trò riêng và test thậ
 - AI viết code khó tự thấy lỗi của mình. Một AI khác review thấy được nhiều hơn, nhưng góp ý của nó cũng có thể sai, nên quyết định cuối cùng vẫn là của tôi.
 - Yêu cầu hai phương án buộc AI nêu nhược điểm, nên tôi ra quyết định có cơ sở.
 - Quy tắc và quyết định viết thành file giúp AI làm nhất quán qua nhiều phiên.
-
-## 3. Bản cho video (khoảng 90 giây)
-
-Chỉ kể một câu chuyện: vòng tinh chỉnh test đồng thời. Các lỗi khác đã có trong README, không đọc lại.
-
-| Thời gian | Nói gì | Màn hình |
-| --- | --- | --- |
-| 0–15 giây | Tôi dùng hai AI: một AI viết code, một AI review chéo. Tôi là người quyết định | Sơ đồ ba vai trò |
-| 15–40 giây | AI viết kế hoạch test 100 request cùng lúc, nhưng chỉ với 4 xe mẫu. Test có thể đạt mà không chứng minh được gì: request bị từ chối vì trùng xe, không phải vì hết technician hay bay | Dòng kế hoạch cũ |
-| 40–55 giây | AI thứ hai phát hiện điều đó. Tôi đồng ý, và test được sửa thành 100 xe riêng. Kết quả: đúng 2 lịch, 98 lần `409` | `ConcurrencyTests.cs`, kết quả test |
-| 55–80 giây | Test đạt vẫn chưa đủ, tôi muốn thấy nó trượt khi code sai. Tắt khóa: dữ liệu đúng nhưng có lỗi `500`. Tắt cả hai lớp: 2 chỗ nhận tới 27 lịch | Bảng thí nghiệm, tô đậm "2" và "27" |
-| 80–90 giây | Bài học: đừng chỉ hỏi test có đạt không, hãy hỏi nó có trượt khi code sai không | Câu kết trên màn hình |

@@ -12,7 +12,7 @@ Thiết kế: [architecture.md](architecture.md). Quy tắc: [coding_rule.md](co
 | 1 | 18/12 | Khung dự án, database, migration, seed data, `/health` | 4 | Xong |
 | 2 | 19/12 | API đặt lịch và xem lịch, xử lý lỗi, correlation id, log sự kiện đặt lịch, unit test `SchedulingRules` | 7 | Xong |
 | 3 | 20/12 | Integration test, gồm test đồng thời, log vi phạm exclusion constraint, CI | 4,5 | Xong |
-| 4 | 21/12 | Đóng gói Docker, README, System Design Document, bản tiếng Anh | 6,5 | Đang làm |
+| 4 | 21/12 | Đóng gói Docker, README, System Design Document, bản tiếng Anh | 6,5 | Xong |
 | 5 | 22/12 | Quay video, kiểm tra lần cuối, nộp bài | 4 | Chưa làm |
 | | | **Tổng** | **27** | |
 
@@ -168,13 +168,13 @@ Sửa trong lúc làm:
 Đóng gói:
 
 - [x] `Dockerfile` cho API, service `api` trong `docker-compose.yml`. `.env.example` dùng được ngay cho demo
-- [ ] GitHub Actions có thêm job chạy `docker compose up` từ `.env.example` rồi đặt một lịch. Đạt ở commit `cc4a322` ([kết quả](https://github.com/lekhatiep/TheUnifiedServiceScheduler/actions/runs/50441631695))
+- [x] GitHub Actions có thêm job chạy `docker compose up` từ `.env.example` rồi đặt một lịch. Đạt ở commit `cc4a322` ([kết quả](https://github.com/lekhatiep/TheUnifiedServiceScheduler/actions/runs/50441631695))
 
 Nội dung tiếng Việt, duyệt trước khi dịch:
 
 - [x] Chiến lược observability cụ thể trong `architecture.md` mục 7, gắn với điểm nghẽn advisory lock
 - [x] Bảng danh mục test: [test_catalog.md](test_catalog.md)
-- [ ] Phần dùng GenAI và AI Collaboration Narrative: [ai_collaboration.md](ai_collaboration.md), gồm bản cho README và bản rút gọn cho video. Chờ chủ repo duyệt
+- [x] Phần dùng GenAI và AI Collaboration Narrative: [ai_collaboration.md](ai_collaboration.md). Chủ repo đã duyệt
 
 Bản tiếng Anh, làm sau khi nội dung tiếng Việt được duyệt:
 
@@ -192,10 +192,10 @@ Kết quả kiểm tra (19/12/2026):
 
 ## Giai đoạn 5: Video và nộp bài
 
-- [ ] Kịch bản video 5–10 phút theo đề bài. Phần AI dùng mục 3 của [ai_collaboration.md](ai_collaboration.md)
+- [ ] Kịch bản video 5–10 phút theo đề bài. Viết trong `docs/vi/private/video_script.md`, là ghi chú cá nhân nên không commit
 - [ ] Quay demo bằng Swagger UI: đặt thành công, `409`, chạy test đồng thời
 - [ ] `docs/en/development_log.md`, viết sau khi quay video: bản tiếng Anh rút gọn 1–2 trang của kế hoạch này, gồm các giai đoạn, tiêu chí xong, lỗi tìm thấy và quyết định chính. Đổi link kế hoạch trong README sang file này
-- [ ] Merge vào `main` (chủ repo làm), vì `git clone` trong README lấy nhánh mặc định
+- [ ] Chủ repo merge vào `main`, rồi đổi nhánh mặc định trên GitHub từ `development` sang `main`, để lệnh clone, trang chính của repo và badge CI cùng trỏ tới bản hoàn chỉnh
 - [ ] Kiểm tra lại đủ ba sản phẩm nộp
 
 Chỉ làm khi mọi việc khác đã xong và còn dư thời gian sau 21/12:
