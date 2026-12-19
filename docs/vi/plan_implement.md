@@ -12,7 +12,7 @@ Thiết kế: [architecture.md](architecture.md). Quy tắc: [coding_rule.md](co
 | 1 | 18/12 | Khung dự án, database, migration, seed data, `/health` | 4 | Xong |
 | 2 | 19/12 | API đặt lịch và xem lịch, xử lý lỗi, correlation id, log sự kiện đặt lịch, unit test `SchedulingRules` | 7 | Xong |
 | 3 | 20/12 | Integration test, gồm test đồng thời, log vi phạm exclusion constraint, CI | 4,5 | Xong |
-| 4 | 21/12 | Đóng gói Docker, README, System Design Document, bản tiếng Anh | 6,5 | Chưa làm |
+| 4 | 21/12 | Đóng gói Docker, README, System Design Document, bản tiếng Anh | 6,5 | Đang làm |
 | 5 | 22/12 | Quay video, kiểm tra lần cuối, nộp bài | 4 | Chưa làm |
 | | | **Tổng** | **27** | |
 
@@ -165,11 +165,22 @@ Sửa trong lúc làm:
 
 ## Giai đoạn 4: Đóng gói và tài liệu nộp
 
-- [ ] `Dockerfile` cho API, `docker compose up` chạy được cả hệ thống từ máy trống
-- [ ] `README.md`: build, chạy, test, ví dụ cURL, AI Collaboration Narrative
-- [ ] Bảng danh mục test: tên test, mô tả, input, kết quả mong đợi, nhóm theo quy tắc nghiệp vụ
-- [ ] System Design Document: sơ đồ kiến trúc, vai trò thành phần, luồng dữ liệu, công nghệ kèm lý do, observability, phần dùng GenAI trong thiết kế
-- [ ] Bản tiếng Anh của tài liệu nộp trong `docs/en/`, làm khi mọi phần khác đã xong
+Đóng gói:
+
+- [x] `Dockerfile` cho API, service `api` trong `docker-compose.yml`. `.env.example` dùng được ngay cho demo
+- [ ] GitHub Actions có thêm job chạy `docker compose up` từ `.env.example` rồi đặt một lịch. Đã viết, chờ push để có kết quả
+
+Nội dung tiếng Việt, duyệt trước khi dịch:
+
+- [x] Chiến lược observability cụ thể trong `architecture.md` mục 7, gắn với điểm nghẽn advisory lock
+- [x] Bảng danh mục test: [test_catalog.md](test_catalog.md)
+- [ ] Phần dùng GenAI và AI Collaboration Narrative: [ai_collaboration.md](ai_collaboration.md). Đã có bản nháp, chờ chủ repo sửa và duyệt
+
+Bản tiếng Anh, làm sau khi nội dung tiếng Việt được duyệt:
+
+- [ ] `docs/en/system_design_document.md`: một file theo đúng 6 mục của đề bài. Có bảng thí nghiệm tắt khóa, bảng quyết định kiến trúc, giới hạn đã biết và các sơ đồ Mermaid dịch nhãn. Máy ảo chỉ nhắc một câu
+- [ ] `README.md`: lệnh chạy cho macOS/Linux và PowerShell, cách test (không cần `.env`), ví dụ cURL, AI Collaboration Narrative, giới thiệu `docs/vi/` là tài liệu làm việc ghi lại quá trình, badge CI
+- [ ] `docs/en/test_catalog.md`
 
 Kiểm tra xong khi: clone repo sang thư mục mới, làm theo README từ đầu đến cuối mà không cần sửa gì.
 
@@ -178,6 +189,10 @@ Kiểm tra xong khi: clone repo sang thư mục mới, làm theo README từ đ�
 - [ ] Kịch bản video 5–10 phút theo đề bài
 - [ ] Quay demo bằng Swagger UI: đặt thành công, `409`, chạy test đồng thời
 - [ ] Kiểm tra lại đủ ba sản phẩm nộp
+
+Chỉ làm khi mọi việc khác đã xong và còn dư thời gian sau 21/12:
+
+- [ ] Hai bộ đếm `appointments.booked` và `appointments.rejected` (tag `code`) bằng `System.Diagnostics.Metrics` có sẵn, xem bằng `dotnet-counters monitor` khi chạy API bằng `dotnet run`. Không thêm container
 
 ## Nhật ký quyết định
 
@@ -196,3 +211,4 @@ Kiểm tra xong khi: clone repo sang thư mục mới, làm theo README từ đ�
 | 18/12/2026 | Giữ một dịch vụ cho mỗi lịch hẹn. Nhiều dịch vụ trong một lịch ghi là hướng mở rộng |
 | 18/12/2026 | Thí nghiệm tắt khóa làm thủ công, không thêm công tắc tắt khóa vào code chính. Id bằng 0 hoặc âm giữ `404` |
 | 18/12/2026 | Kiểm tra Testcontainers bằng GitHub Actions thay vì thử qua Docker context `lab` hoặc SSH tunnel |
+| 19/12/2026 | Giữ yêu cầu chép `.env.example` thành `.env`, không đặt mật khẩu mặc định trong compose. Bản tiếng Anh là một System Design Document theo 6 mục đề bài. Metric và trace chỉ viết chiến lược, gắn với thời gian chờ khóa |

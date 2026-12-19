@@ -1,0 +1,11 @@
+# The API image only needs Directory.Build.props and src/
+**/bin/
+**/obj/
+.git/
+.github/
+.vs/
+.vscode/
+.env
+.env.*
+docs/
+tests/

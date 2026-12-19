@@ -234,7 +234,7 @@ Content-Type: application/problem+json
 X-Correlation-Id: 7f3c2a9e-1b4d-4c8e-9a51-2d6f0e8b3c17
 
 {
-  "type": "https://httpstatuses.io/409",
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
   "title": "No technician or service bay is available for the requested time.",
   "status": 409,
   "code": "NO_AVAILABILITY",
@@ -288,7 +288,22 @@ Request `400` không sinh log sự kiện vì bị từ chối trước khi vào
 
 - `/health` kiểm tra được kết nối database.
 
-**Chỉ mô tả, chưa làm:** thêm OpenTelemetry để có trace cho request và truy vấn SQL, cùng các metric như số lịch đặt thành công, số lần bị từ chối theo `code`, thời gian chờ khóa, độ trễ p95. Dữ liệu đẩy tới một backend như Aspire Dashboard hoặc Grafana.
+**Chiến lược khi đưa vào production (chưa làm, chỉ mô tả).** Metric và trace tập trung vào chỗ dễ nghẽn của thiết kế này: các lượt đặt trong một đại lý phải chờ nhau qua advisory lock. Dùng OpenTelemetry với instrumentation cho ASP.NET Core và Npgsql (`Npgsql.OpenTelemetry`), đẩy dữ liệu qua OTLP tới một backend như Grafana hoặc Aspire Dashboard.
+
+| Metric | Loại và tag | Cho biết điều gì | Cảnh báo |
+| --- | --- | --- | --- |
+| `appointments.lock_wait.duration` | Histogram, `dealership_id` | **Quan trọng nhất.** Thời gian chờ khóa của từng đại lý. Tăng nghĩa là khóa thành nút thắt, cần chuyển sang khóa nhỏ hơn ([mục 9](#9-cách-mở-rộng-sau-này)) | p95 trên 500 ms trong 5 phút |
+| `appointments.constraint_violations` | Counter, `constraint` | Số lỗi `23P01`. Luôn phải bằng 0, vì khóa đã chặn trước | Lớn hơn 0 là báo ngay: khóa có lỗi |
+| `appointments.booked` | Counter, `dealership_id` | Số lịch đặt thành công | Giảm bất thường so với cùng giờ tuần trước |
+| `appointments.rejected` | Counter, `code`, `dealership_id` | Lý do từ chối. Tỷ lệ `NO_AVAILABILITY` cao ở một đại lý nghĩa là thiếu technician hoặc bay | Không báo động, dùng cho báo cáo vận hành |
+| `http.server.request.duration` | Histogram, có sẵn trong .NET 8 | Độ trễ và tỷ lệ `5xx` của từng endpoint | Tỷ lệ `5xx` trên 1% trong 5 phút |
+| Số kết nối database đang dùng | Có sẵn trong Npgsql | Mỗi request chờ khóa giữ một kết nối, nên khóa chậm có thể làm cạn pool và ảnh hưởng cả đại lý khác | Trên 80% pool |
+
+Các ngưỡng là giá trị khởi điểm, chưa đo thực tế, cần chỉnh lại theo số liệu production. Không gắn `vehicle_id` hay `correlation_id` làm tag metric vì có quá nhiều giá trị; các id này chỉ nằm trong log và trace.
+
+**Trace** của một lượt đặt lịch gồm: span cho cả request, span riêng `acquire booking locks` cho bước chờ khóa, và span cho từng câu SQL. Nhìn một trace là biết request chậm do chờ khóa hay do truy vấn.
+
+**Từ cảnh báo đến nguyên nhân:** metric báo có vấn đề, trace chỉ ra bước chậm, log cho biết chi tiết. Log đã có sẵn `TraceId` và `CorrelationId` nên nối được cả ba.
 
 ## 8. Môi trường chạy
 
@@ -337,20 +352,21 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 ### Cấu hình chung
 
 - Connection string đọc từ cấu hình `ConnectionStrings:Scheduler` (biến môi trường `ConnectionStrings__Scheduler`). Thiếu thì API dừng ngay khi khởi động.
-- Mật khẩu PostgreSQL nằm trong `.env`, không commit. `docker compose` báo lỗi nếu chưa có `POSTGRES_PASSWORD`, nên phải chép `.env.example` thành `.env` trước. `.env.example` chỉ có giá trị mẫu.
+- Mật khẩu PostgreSQL nằm trong `.env`, không commit. `docker compose` báo lỗi nếu chưa có `POSTGRES_PASSWORD`, nên phải chép `.env.example` thành `.env` trước. `.env.example` chỉ có giá trị mẫu, dùng được ngay cho demo.
 - API tự chạy migration khi khởi động.
 - Integration test chọn PostgreSQL như sau: có biến `TEST_DATABASE_CONNECTION_STRING` thì dùng database có sẵn đó (trên máy phát triển là `scheduler_test` trong VM), không có thì dùng Testcontainers tự khởi động một container PostgreSQL. Người chấm chỉ cần Docker và chạy `dotnet test`. Chi tiết trong [coding_rule.md](coding_rule.md#8-test).
-- Trên máy phát triển, Docker nằm sau context `ssh://`, nơi Testcontainers nhiều khả năng không chạy được (chưa thử), nên test dùng database có sẵn trong VM. Nhánh Testcontainers được kiểm tra bằng GitHub Actions (`.github/workflows/ci.yml`): mỗi lần push, một máy Ubuntu sạch chạy `dotnet format`, `dotnet build` và `dotnet test`, giống cách người chấm chạy.
+- Trên máy phát triển, Docker nằm sau context `ssh://`, nơi Testcontainers nhiều khả năng không chạy được (chưa thử), nên test dùng database có sẵn trong VM. Nhánh Testcontainers được kiểm tra bằng GitHub Actions (`.github/workflows/ci.yml`): mỗi lần push, một máy Ubuntu sạch chạy `dotnet format`, `dotnet build` và `dotnet test`, giống cách người chấm chạy. Một job khác chạy `docker compose up` từ `.env.example` rồi đặt thử một lịch.
 
 | Cổng | Dịch vụ |
 | --- | --- |
-| 8080 | Scheduler.Api |
-| 5432 | PostgreSQL |
+| 8080 | Scheduler.Api, đổi bằng `API_PORT` trong `.env` |
+| 5432 | PostgreSQL, đổi bằng `POSTGRES_PORT` trong `.env` |
 
 ## 9. Cách mở rộng sau này
 
 - **Nhiều instance API:** API không giữ trạng thái, chạy thêm instance sau load balancer được ngay. Advisory lock nằm ở PostgreSQL nên vẫn đúng khi có nhiều instance. Riêng việc API tự chạy migration khi khởi động thì không hợp khi nhiều instance cùng lên: khi đó tách migration thành một bước riêng trước khi deploy, ví dụ EF Core migration bundle hoặc một service `migrate` trong compose.
 - **Nhiều đại lý hơn:** khóa theo đại lý nên các đại lý không chặn nhau.
+- **Một đại lý có lượng đặt rất lớn:** đổi khóa theo đại lý thành khóa theo đại lý và ngày. Lịch hẹn không kéo qua ngày khác và quy tắc "ít lịch nhất" chỉ đếm trong ngày, nên các ngày khác nhau đặt song song được mà vẫn đúng. Tín hiệu để làm là metric thời gian chờ khóa ở [mục 7](#7-observability).
 - **Đọc nhiều:** thêm read replica cho các truy vấn xem lịch.
 - **Tính năng mới:** hủy lịch chỉ cần đổi `status`. Exclusion constraint đã chỉ áp cho lịch `confirmed`.
 - **Nhiều dịch vụ trong một lịch hẹn:** request nhận `serviceTypeIds` dạng mảng, thời lượng là tổng thời lượng các dịch vụ. Thêm bảng `appointment_service_types` thay cho cột `service_type_id`. Cần chốt nghiệp vụ trước: một technician phải làm được tất cả dịch vụ, hay chia cho nhiều technician. Phần khóa và exclusion constraint giữ nguyên nếu vẫn là một technician và một bay cho cả lịch.
