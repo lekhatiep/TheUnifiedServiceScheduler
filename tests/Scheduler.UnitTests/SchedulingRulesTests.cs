@@ -151,6 +151,7 @@ public class SchedulingRulesTests
     [Fact]
     public void ChooseTechnician_WhenSeveralAreFree_ReturnsTheOneWithFewestBookings()
     {
+        // All free at 09:00, with 2, 1 and 2 bookings that day
         TimeSlot requested = Slot("2026-12-20T09:00", 60);
         var technicians = new List<ResourceSchedule>
         {
@@ -167,6 +168,7 @@ public class SchedulingRulesTests
     [Fact]
     public void ChooseTechnician_WhenBookingCountsAreEqual_ReturnsSmallerId()
     {
+        // One booking each, listed out of id order so the list order cannot decide
         TimeSlot requested = Slot("2026-12-20T09:00", 60);
         var technicians = new List<ResourceSchedule>
         {
@@ -183,6 +185,7 @@ public class SchedulingRulesTests
     [Fact]
     public void ChooseTechnician_WhenLeastLoadedIsBusy_SkipsToNextFreeTechnician()
     {
+        // 1 has fewer bookings but is busy from 09:30, inside the requested 09:00-10:00
         TimeSlot requested = Slot("2026-12-20T09:00", 60);
         var technicians = new List<ResourceSchedule>
         {
@@ -198,6 +201,7 @@ public class SchedulingRulesTests
     [Fact]
     public void ChooseTechnician_WhenAllAreBusy_ReturnsNull()
     {
+        // 2 is busy 08:30-09:30, which overlaps the start of the request
         TimeSlot requested = Slot("2026-12-20T09:00", 60);
         var technicians = new List<ResourceSchedule>
         {
@@ -223,6 +227,7 @@ public class SchedulingRulesTests
     [Fact]
     public void ChooseServiceBay_WhenSeveralAreFree_ReturnsSmallestFreeId()
     {
+        // Bay 1 is busy at 09:00. Bays 2 and 3 are free, and bay 2 wins even with more bookings that day.
         TimeSlot requested = Slot("2026-12-20T09:00", 60);
         var serviceBays = new List<ResourceSchedule>
         {

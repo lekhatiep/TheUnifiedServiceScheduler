@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Scheduler.Api.Common;
 using Scheduler.Api.Data;
 
@@ -120,9 +121,21 @@ public class BookingService
         };
         _dbContext.Appointments.Add(appointment);
 
-        // A violated exclusion constraint (23P01) is not caught here: with the locks above it means a bug,
-        // so it goes to the global exception handler and returns 500.
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation } violation)
+        {
+            // With the locks above this means a bug, so it is not turned into a 409:
+            // the global exception handler logs the exception and returns 500.
+            _logger.LogError(
+                "Exclusion constraint {ConstraintName} violated for dealership {DealershipId} and vehicle {VehicleId}",
+                violation.ConstraintName, dealershipId, vehicleId);
+            throw;
+        }
+
         await transaction.CommitAsync(cancellationToken);
 
         _logger.LogInformation(

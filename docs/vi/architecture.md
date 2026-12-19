@@ -163,6 +163,19 @@ Khóa luôn lấy theo thứ tự đại lý rồi đến xe, nên không gây d
 
 Exclusion constraint là lớp chặn cuối cùng. Nếu nó bị vi phạm (lỗi `23P01`), nghĩa là logic khóa có lỗi. API trả `500` và ghi log mức `Error`, không che lỗi bằng `409`.
 
+**Bằng chứng (18/12/2026):** chạy test đồng thời 100 request (`MaxPoolSize = 20`) với từng lớp bảo vệ bị tắt, mỗi lượt 3 lần. Số liệu dưới đây là khoảng giá trị của 3 lần:
+
+| Tình huống | Đúng phải là | Đủ hai lớp | Tắt advisory lock | Tắt lock và bỏ exclusion constraint |
+| --- | --- | --- | --- | --- |
+| Downtown, Periodic Maintenance | 2 lịch | 2 lịch, không có `500` | 2 lịch, 12–23 lỗi `500` | **25–27 lịch**, 156–169 cặp chồng giờ |
+| Riverside, Oil Change | 1 lịch | 1 lịch, không có `500` | 1 lịch, 13–19 lỗi `500` | **7–19 lịch**, 21–171 cặp chồng giờ |
+| Một xe, hai đại lý | 1 lịch | 1 lịch, không có `500` | 1 lịch, 19 lỗi `500` | **20 lịch**, 190 cặp chồng giờ |
+
+- Exclusion constraint một mình vẫn giữ dữ liệu đúng, nhưng khách nhận `500` thay vì `409`. Các lỗi này là `23P01` hoặc `deadlock detected`, vì nhiều transaction chờ nhau khi kiểm tra constraint.
+- Advisory lock làm kết quả luôn rõ ràng: hoặc `201`, hoặc `409`.
+
+Chạy lại để demo: đặt `TEST_DATABASE_CONNECTION_STRING` (xem [coding_rule.md](coding_rule.md#8-test)), tạm comment hai lệnh `pg_advisory_xact_lock` trong `BookingService`, chạy `dotnet test tests/Scheduler.IntegrationTests --filter Category=Concurrency` và xem dòng `Actual`, rồi bỏ comment. Không commit code tạm.
+
 **Giới hạn:** khóa theo đại lý làm các lượt đặt trong một đại lý chạy tuần tự. Mỗi lượt chỉ vài truy vấn ngắn nên chấp nhận được với quy mô một đại lý. Khi cần nhiều hơn, xem mục 9.
 
 ## 6. API
@@ -268,10 +281,10 @@ Thứ tự kiểm tra khi request sai nhiều chỗ: xem [mục 3](#3-luồng-đ
 | --- | --- | --- |
 | Đặt lịch thành công | Information | `AppointmentId`, `DealershipId`, `TechnicianId`, `ServiceBayId` |
 | Đặt lịch bị từ chối | Information | `Code`, `DealershipId`, `VehicleId` |
-| Vi phạm exclusion constraint | Error | `DealershipId`, `VehicleId` |
+| Vi phạm exclusion constraint | Error | `ConstraintName`, `DealershipId`, `VehicleId` |
 | Exception ngoài dự kiến | Error | exception |
 
-Request `400` không sinh log sự kiện vì bị từ chối trước khi vào `BookingService`. Log riêng cho vi phạm exclusion constraint (kèm `DealershipId`, `VehicleId`) sẽ làm ở giai đoạn 3; hiện lỗi này được ghi như exception ngoài dự kiến.
+Request `400` không sinh log sự kiện vì bị từ chối trước khi vào `BookingService`. Vi phạm exclusion constraint có dòng log riêng trước khi exception handler chung ghi exception đầy đủ.
 
 - `/health` kiểm tra được kết nối database.
 
@@ -327,7 +340,7 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 - Mật khẩu PostgreSQL nằm trong `.env`, không commit. `docker compose` báo lỗi nếu chưa có `POSTGRES_PASSWORD`, nên phải chép `.env.example` thành `.env` trước. `.env.example` chỉ có giá trị mẫu.
 - API tự chạy migration khi khởi động.
 - Integration test chọn PostgreSQL như sau: có biến `TEST_DATABASE_CONNECTION_STRING` thì dùng database có sẵn đó (trên máy phát triển là `scheduler_test` trong VM), không có thì dùng Testcontainers tự khởi động một container PostgreSQL. Người chấm chỉ cần Docker và chạy `dotnet test`. Chi tiết trong [coding_rule.md](coding_rule.md#8-test).
-- Testcontainers nhiều khả năng không chạy được qua Docker context `ssh://` (kiểm tra khi dựng hạ tầng test ở giai đoạn 3). Vì vậy trên máy phát triển, test dùng database có sẵn trong VM.
+- Trên máy phát triển, Docker nằm sau context `ssh://`, nơi Testcontainers nhiều khả năng không chạy được (chưa thử), nên test dùng database có sẵn trong VM. Nhánh Testcontainers được kiểm tra bằng GitHub Actions (`.github/workflows/ci.yml`): mỗi lần push, một máy Ubuntu sạch chạy `dotnet format`, `dotnet build` và `dotnet test`, giống cách người chấm chạy.
 
 | Cổng | Dịch vụ |
 | --- | --- |
@@ -362,4 +375,5 @@ Người chấm không cần VM. Họ chạy `docker compose up` trên máy có 
 | Docker trong VM, điều khiển qua SSH | VM đã dựng sẵn từ lab trước. Không cài Docker Desktop vì nó cần WSL2 hoặc Hyper-V, làm VMware chậm | Bind mount hoặc kết nối SSH trở thành vấn đề |
 | Tách `SchedulingRules` thuần khỏi `BookingService` | Quy tắc nghiệp vụ được unit test nhanh, không cần database. Đọc một file là thấy toàn bộ quy tắc | Không cần xem lại |
 | xUnit + PostgreSQL thật cho integration test | Test đồng thời cần hành vi khóa thật, EF Core InMemory không có | Không cần xem lại |
-| Testcontainers, kèm database có sẵn qua biến môi trường | Người chấm chỉ cần Docker. Máy phát triển dùng Docker qua SSH, nơi Testcontainers không chạy được | Testcontainers hỗ trợ Docker qua SSH |
+| Testcontainers, kèm database có sẵn qua biến môi trường | Người chấm chỉ cần Docker. Máy phát triển dùng Docker qua SSH nên dùng database có sẵn | Testcontainers hỗ trợ Docker qua SSH |
+| GitHub Actions chạy test ở mỗi lần push | Kiểm tra nhánh Testcontainers trên máy sạch, không phải mở Docker của VM ra ngoài | Không cần xem lại |
