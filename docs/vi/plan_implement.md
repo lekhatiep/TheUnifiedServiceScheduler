@@ -184,10 +184,18 @@ Bản tiếng Anh, làm sau khi nội dung tiếng Việt được duyệt:
 
 Kiểm tra xong khi: clone repo sang thư mục mới, làm theo README từ đầu đến cuối mà không cần sửa gì.
 
+Kết quả kiểm tra (19/12/2026):
+
+- Chủ repo làm theo README trên GitHub Codespaces, một máy Linux sạch: chạy compose, đặt lịch, `dotnet test` 48/48 và 36/36 bằng Testcontainers, và chạy từ mã nguồn đều đạt.
+- Codespaces chỉ có .NET 10, phải cài thêm runtime ASP.NET Core 8 mới chạy được test. README đã ghi rõ yêu cầu này.
+- Sửa README theo góp ý sau khi thử: thêm lệnh clone, ghi rõ cần cài Docker nào, ví dụ dùng ngày tương đối.
+
 ## Giai đoạn 5: Video và nộp bài
 
 - [ ] Kịch bản video 5–10 phút theo đề bài. Phần AI dùng mục 3 của [ai_collaboration.md](ai_collaboration.md)
 - [ ] Quay demo bằng Swagger UI: đặt thành công, `409`, chạy test đồng thời
+- [ ] `docs/en/development_log.md`, viết sau khi quay video: bản tiếng Anh rút gọn 1–2 trang của kế hoạch này, gồm các giai đoạn, tiêu chí xong, lỗi tìm thấy và quyết định chính. Đổi link kế hoạch trong README sang file này
+- [ ] Merge vào `main` (chủ repo làm), vì `git clone` trong README lấy nhánh mặc định
 - [ ] Kiểm tra lại đủ ba sản phẩm nộp
 
 Chỉ làm khi mọi việc khác đã xong và còn dư thời gian sau 21/12:
@@ -212,3 +220,4 @@ Chỉ làm khi mọi việc khác đã xong và còn dư thời gian sau 21/12:
 | 18/12/2026 | Thí nghiệm tắt khóa làm thủ công, không thêm công tắc tắt khóa vào code chính. Id bằng 0 hoặc âm giữ `404` |
 | 18/12/2026 | Kiểm tra Testcontainers bằng GitHub Actions thay vì thử qua Docker context `lab` hoặc SSH tunnel |
 | 19/12/2026 | Giữ yêu cầu chép `.env.example` thành `.env`, không đặt mật khẩu mặc định trong compose. Bản tiếng Anh là một System Design Document theo 6 mục đề bài. Metric và trace chỉ viết chiến lược, gắn với thời gian chờ khóa |
+| 19/12/2026 | Không dịch nguyên kế hoạch sang tiếng Anh, chỉ viết bản rút gọn `development_log.md` ở giai đoạn 5 |

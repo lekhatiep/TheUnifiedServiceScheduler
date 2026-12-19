@@ -14,7 +14,14 @@ Built with ASP.NET Core 8, EF Core and PostgreSQL. The client side is stubbed wi
 
 ## Run
 
-You need Docker with Docker Compose.
+You need Git, and Docker Desktop (Windows/macOS) or Docker Engine with the Compose plugin (Linux). Make sure Docker is running.
+
+```shell
+git clone https://github.com/lekhatiep/TheUnifiedServiceScheduler.git
+cd TheUnifiedServiceScheduler
+```
+
+Then start everything.
 
 macOS/Linux:
 
@@ -38,14 +45,16 @@ Stop with `docker compose down`. Add `-v` to delete the data as well.
 
 ## Try it
 
-`startTime` must be 30 minutes to 30 days ahead, on a 30-minute mark, and include an offset. Dealerships are open 08:00–17:00 (UTC+7) every day. **Change the date below if it has passed.**
+`startTime` must be 30 minutes to 30 days ahead, on a 30-minute mark, and include an offset. Dealerships are open 08:00–17:00 (UTC+7) every day. The examples book 09:00 two days from now. Run them in a second terminal.
 
 macOS/Linux:
 
 ```shell
+DAY=$(date -d "+2 days" +%F 2>/dev/null || date -v+2d +%F)
+
 curl -i http://localhost:8080/api/appointments \
   -H "Content-Type: application/json" \
-  -d '{"vehicleId":1,"serviceTypeId":2,"dealershipId":1,"startTime":"2026-12-28T09:00:00+07:00"}'
+  -d '{"vehicleId":1,"serviceTypeId":2,"dealershipId":1,"startTime":"'$DAY'T09:00:00+07:00"}'
 
 curl -i http://localhost:8080/api/appointments/1
 ```
@@ -53,12 +62,13 @@ curl -i http://localhost:8080/api/appointments/1
 Windows PowerShell:
 
 ```powershell
-$body = '{"vehicleId":1,"serviceTypeId":2,"dealershipId":1,"startTime":"2026-12-28T09:00:00+07:00"}'
+$day = (Get-Date).AddDays(2).ToString("yyyy-MM-dd")
+$body = @{ vehicleId = 1; serviceTypeId = 2; dealershipId = 1; startTime = "${day}T09:00:00+07:00" } | ConvertTo-Json
 Invoke-RestMethod http://localhost:8080/api/appointments -Method Post -ContentType "application/json" -Body $body
 Invoke-RestMethod http://localhost:8080/api/appointments/1
 ```
 
-The first call returns `201 Created` with the chosen technician and service bay. Times in responses are in UTC, so `09:00+07:00` comes back as `02:00+00:00`.
+The first call returns `201 Created` with the chosen technician and service bay. The second reads appointment 1; use the `id` from the first response if it is different. Times in responses are in UTC, so `09:00+07:00` comes back as `02:00+00:00`.
 
 Change the request to see each kind of rejection:
 
@@ -83,7 +93,7 @@ Every response carries an `X-Correlation-Id` header. Use it to find the log line
 
 ## Test
 
-You need the .NET 8 SDK and a running Docker. No `.env` is needed: the integration tests start their own PostgreSQL with Testcontainers.
+You need a running Docker and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). A newer SDK also works if the ASP.NET Core 8 runtime is installed; check with `dotnet --list-runtimes`. No `.env` is needed: the integration tests start their own PostgreSQL with Testcontainers.
 
 ```shell
 dotnet test
@@ -102,7 +112,7 @@ To use an existing PostgreSQL instead of Testcontainers, set `TEST_DATABASE_CONN
 
 ## Build and run from source
 
-You need the .NET 8 SDK and the `.env` file from [Run](#run). Start only the database, then give the API its connection string:
+You need .NET as described in [Test](#test) and the `.env` file from [Run](#run). Start only the database, then give the API its connection string:
 
 ```shell
 docker compose up -d postgres
