@@ -18,3 +18,22 @@ jobs:
       - run: dotnet build
       # TEST_DATABASE_CONNECTION_STRING is not set, so the integration tests start PostgreSQL with Testcontainers
       - run: dotnet test --no-build
+
+  # Follows the README on a clean machine: copy .env.example, start everything, book an appointment
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: cp .env.example .env
+      - run: docker compose up --build --detach
+      - name: Wait for the API
+        run: curl --silent --show-error --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/health
+      - name: Book an appointment for tomorrow at 09:00
+        run: |
+          start=$(TZ=Asia/Ho_Chi_Minh date --date=tomorrow +%Y-%m-%dT09:00:00+07:00)
+          curl --silent --show-error --fail-with-body http://localhost:8080/api/appointments \
+            --header "Content-Type: application/json" \
+            --data "{\"vehicleId\":1,\"serviceTypeId\":2,\"dealershipId\":1,\"startTime\":\"$start\"}"
+      - if: failure()
+        run: docker compose logs
