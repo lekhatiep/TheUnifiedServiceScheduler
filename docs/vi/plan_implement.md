@@ -11,7 +11,7 @@ Thiết kế: [architecture.md](architecture.md). Quy tắc: [coding_rule.md](co
 | 0 | 17/12 | Chốt giả định, viết lại tài liệu, khởi tạo git | 1 | Xong |
 | 1 | 18/12 | Khung dự án, database, migration, seed data, `/health` | 4 | Xong |
 | 2 | 19/12 | API đặt lịch và xem lịch, xử lý lỗi, correlation id, log sự kiện đặt lịch, unit test `SchedulingRules` | 7 | Xong |
-| 3 | 20/12 | Integration test, gồm test đồng thời, log vi phạm exclusion constraint, CI | 4,5 | Chờ review |
+| 3 | 20/12 | Integration test, gồm test đồng thời, log vi phạm exclusion constraint, CI | 4,5 | Xong |
 | 4 | 21/12 | Đóng gói Docker, README, System Design Document, bản tiếng Anh | 6,5 | Chưa làm |
 | 5 | 22/12 | Quay video, kiểm tra lần cuối, nộp bài | 4 | Chưa làm |
 | | | **Tổng** | **27** | |
@@ -124,7 +124,7 @@ Unit test (`Scheduler.UnitTests`, test `SchedulingRules`), làm trong giai đo�
 Integration test (`Scheduler.IntegrationTests`, PostgreSQL thật):
 
 - [x] Hạ tầng test: `WebApplicationFactory`, `FakeTimeProvider`, dọn dữ liệu giữa các test. Chọn database: có `TEST_DATABASE_CONNECTION_STRING` thì dùng database có sẵn, không có thì dùng Testcontainers
-- [ ] GitHub Actions (`.github/workflows/ci.yml`): chạy `dotnet test` bằng Testcontainers trên máy sạch. Đã viết, chờ push để có kết quả
+- [x] GitHub Actions (`.github/workflows/ci.yml`): chạy `dotnet test` bằng Testcontainers trên máy sạch
 - [x] `400 INVALID_REQUEST`: JSON sai, thiếu từng trường (`vehicleId`, `serviceTypeId`, `dealershipId`, `startTime`), `startTime` không có offset
 - [x] `404` cho xe, loại dịch vụ, đại lý, lịch hẹn không tồn tại
 - [x] `422` đi qua API với đúng `code`, gồm `SERVICE_NOT_OFFERED`
@@ -156,6 +156,7 @@ Kết quả kiểm tra (18/12/2026), với database có sẵn `scheduler_test`:
 - `dotnet build` 0 cảnh báo, `dotnet format --verify-no-changes` đạt, unit test 48/48.
 - Integration test 36/36, chạy lặp 10 lần đều đạt. Chạy với tên database khác thì cả 36 test từ chối chạy.
 - Thí nghiệm tắt khóa đúng như dự kiến, số liệu ở `architecture.md` mục 5. Đã hoàn lại code, tạo lại database test, test đạt lại.
+- GitHub Actions đạt ở commit `b758c9e`: format, build và toàn bộ test, integration test dùng Testcontainers ([kết quả](https://github.com/lekhatiep/TheUnifiedServiceScheduler/actions/runs/50337291727)).
 
 Sửa trong lúc làm:
 
