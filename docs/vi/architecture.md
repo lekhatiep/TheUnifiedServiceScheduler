@@ -178,6 +178,18 @@ Chạy lại để demo: đặt `TEST_DATABASE_CONNECTION_STRING` (xem [coding_r
 
 **Giới hạn:** khóa theo đại lý làm các lượt đặt trong một đại lý chạy tuần tự. Mỗi lượt chỉ vài truy vấn ngắn nên chấp nhận được với quy mô một đại lý. Khi cần nhiều hơn, xem mục 9.
 
+**Demo thời gian chờ khóa:** chạy API và PostgreSQL bằng `docker compose up`, rồi đặt trước một lịch cho xe 1.
+
+1. Cửa sổ 1 giữ khóa của đại lý 1 trong 20 giây:
+
+   ```shell
+   docker compose exec postgres psql -U scheduler -d scheduler -c "BEGIN; SELECT pg_advisory_xact_lock(1,1); SELECT pg_sleep(20); COMMIT;"
+   ```
+
+2. Trong lúc đó, gửi lại đúng giờ của lịch vừa đặt cho xe 1, một lần ở đại lý 1 và một lần ở đại lý 2. Cả hai nhận `409 VEHICLE_ALREADY_BOOKED` nên không thêm dữ liệu.
+
+Request ở đại lý 1 phải chờ đến khi khóa được nhả, đại lý 2 trả lời ngay. Khi thử với khóa 8 giây (19/12/2026): đại lý 1 mất 5,6 giây, đại lý 2 mất 0,07 giây. Đây là thời gian mà metric `appointments.lock_wait.duration` ở [mục 7](#7-observability) sẽ đo.
+
 ## 6. API
 
 OpenAPI spec sinh tự động, Swagger UI ở `/swagger`.
@@ -301,9 +313,9 @@ Request `400` không sinh log sự kiện vì bị từ chối trước khi vào
 
 Các ngưỡng là giá trị khởi điểm, chưa đo thực tế, cần chỉnh lại theo số liệu production. Không gắn `vehicle_id` hay `correlation_id` làm tag metric vì có quá nhiều giá trị; các id này chỉ nằm trong log và trace.
 
-**Trace** của một lượt đặt lịch gồm: span cho cả request, span riêng `acquire booking locks` cho bước chờ khóa, và span cho từng câu SQL. Nhìn một trace là biết request chậm do chờ khóa hay do truy vấn.
+**Trace** của một lượt đặt lịch gồm: span cho cả request, span riêng `acquire booking locks` cho bước chờ khóa, và span cho từng câu SQL. Span của request gắn `dealership_id`. Nhìn một trace là biết request chậm do chờ khóa hay do truy vấn.
 
-**Từ cảnh báo đến nguyên nhân:** metric báo có vấn đề, trace chỉ ra bước chậm, log cho biết chi tiết. Log đã có sẵn `TraceId` và `CorrelationId` nên nối được cả ba.
+**Từ cảnh báo đến nguyên nhân:** metric báo có vấn đề, trace chỉ ra bước chậm, log cho biết chi tiết. Từ metric sang trace thì lọc theo khoảng thời gian và `dealership_id`. Log đã có sẵn `TraceId` và `CorrelationId`, nên từ trace tìm được ngay log của request.
 
 ## 8. Môi trường chạy
 

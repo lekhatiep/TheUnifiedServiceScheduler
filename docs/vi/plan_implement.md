@@ -168,25 +168,25 @@ Sửa trong lúc làm:
 Đóng gói:
 
 - [x] `Dockerfile` cho API, service `api` trong `docker-compose.yml`. `.env.example` dùng được ngay cho demo
-- [ ] GitHub Actions có thêm job chạy `docker compose up` từ `.env.example` rồi đặt một lịch. Đã viết, chờ push để có kết quả
+- [ ] GitHub Actions có thêm job chạy `docker compose up` từ `.env.example` rồi đặt một lịch. Đạt ở commit `cc4a322` ([kết quả](https://github.com/lekhatiep/TheUnifiedServiceScheduler/actions/runs/50441631695))
 
 Nội dung tiếng Việt, duyệt trước khi dịch:
 
 - [x] Chiến lược observability cụ thể trong `architecture.md` mục 7, gắn với điểm nghẽn advisory lock
 - [x] Bảng danh mục test: [test_catalog.md](test_catalog.md)
-- [ ] Phần dùng GenAI và AI Collaboration Narrative: [ai_collaboration.md](ai_collaboration.md). Đã có bản nháp, chờ chủ repo sửa và duyệt
+- [ ] Phần dùng GenAI và AI Collaboration Narrative: [ai_collaboration.md](ai_collaboration.md), gồm bản cho README và bản rút gọn cho video. Chờ chủ repo duyệt
 
 Bản tiếng Anh, làm sau khi nội dung tiếng Việt được duyệt:
 
-- [ ] `docs/en/system_design_document.md`: một file theo đúng 6 mục của đề bài. Có bảng thí nghiệm tắt khóa, bảng quyết định kiến trúc, giới hạn đã biết và các sơ đồ Mermaid dịch nhãn. Máy ảo chỉ nhắc một câu
-- [ ] `README.md`: lệnh chạy cho macOS/Linux và PowerShell, cách test (không cần `.env`), ví dụ cURL, AI Collaboration Narrative, giới thiệu `docs/vi/` là tài liệu làm việc ghi lại quá trình, badge CI
-- [ ] `docs/en/test_catalog.md`
+- [x] `docs/en/system_design_document.md`: một file theo đúng 6 mục của đề bài. Có bảng thí nghiệm tắt khóa, bảng quyết định kiến trúc, giới hạn đã biết và các sơ đồ Mermaid dịch nhãn. Máy ảo chỉ nhắc một câu
+- [x] `README.md`: lệnh chạy cho macOS/Linux và PowerShell, cách test (không cần `.env`), ví dụ cURL, AI Collaboration Narrative, giới thiệu `docs/vi/` là tài liệu làm việc ghi lại quá trình, badge CI
+- [x] `docs/en/test_catalog.md`
 
 Kiểm tra xong khi: clone repo sang thư mục mới, làm theo README từ đầu đến cuối mà không cần sửa gì.
 
 ## Giai đoạn 5: Video và nộp bài
 
-- [ ] Kịch bản video 5–10 phút theo đề bài
+- [ ] Kịch bản video 5–10 phút theo đề bài. Phần AI dùng mục 3 của [ai_collaboration.md](ai_collaboration.md)
 - [ ] Quay demo bằng Swagger UI: đặt thành công, `409`, chạy test đồng thời
 - [ ] Kiểm tra lại đủ ba sản phẩm nộp
 
